@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { BookOpen, FilePlus2, FileSearch, Home, LogOut, ShieldCheck, Users } from 'lucide-react';
+import { BookOpen, FilePlus2, FileSearch, Home, LogOut, Settings, ShieldCheck, Users } from 'lucide-react';
 import { announceAuthChange, useMe } from './useMe';
 import { api, Avatar } from './ui';
 
@@ -46,13 +46,14 @@ export default function Nav() {
         <div className="flex items-center gap-2 border-l border-slate-200 pl-3">
           {loading ? <span className="h-8 w-20 animate-pulse rounded-lg bg-slate-100" /> : me ? (
             <>
-              <div className="hidden items-center gap-2 sm:flex">
+              <Link href="/settings" title="Account settings" className="hidden items-center gap-2 rounded-lg px-2 py-1 hover:bg-slate-100 sm:flex">
                 <Avatar name={me.name} color={me.color} size="sm" />
                 <div className="leading-tight">
                   <div className="text-sm font-semibold text-slate-900">{me.name}</div>
                   <div className="text-[11px] text-slate-400">@{me.username}</div>
                 </div>
-              </div>
+              </Link>
+              <Link href="/settings" title="Account settings" className={`rounded-lg p-2 transition ${path.startsWith('/settings') ? 'bg-emerald-50 text-emerald-700' : 'text-slate-500 hover:bg-slate-100 hover:text-slate-900'}`}><Settings className="h-4 w-4" /></Link>
               <button onClick={logout} title="Log out" className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-900"><LogOut className="h-4 w-4" /></button>
             </>
           ) : (

@@ -163,6 +163,19 @@ async function main() {
   ok(delBulk.status === 200 && delBulk.data.deleted === 2, 'alice bulk-deletes multiple extra documents');
   ok((await anon.req(`/api/documents/${extra1}`)).status === 404 && (await anon.req(`/api/documents/${extra2}`)).status === 404, 'bulk-deleted documents are removed from DB');
 
+  console.log('\nAccount settings: change password & delete account');
+  const carol = new Client();
+  await carol.login(uname, 'carolpass1');
+  ok((await carol.req('/api/auth/change-password', { body: { oldPassword: 'wrong', newPassword: 'carolpass2' } })).status === 401, 'wrong old password is refused');
+  ok((await carol.req('/api/auth/change-password', { body: { oldPassword: 'carolpass1', newPassword: 'carolpass2' } })).status === 200, 'carol changes her password');
+  ok((await new Client().login(uname, 'carolpass1')).status === 401, 'old password no longer works');
+  ok((await new Client().login(uname, 'carolpass2')).status === 200, 'new password logs in');
+  const carolDoc = (await carol.req('/api/documents', { body: { recipientId: 'bob', docType: 'Invoice', title: 'Carol temp', mode: 'public', content: 'Temp' } })).data.docId;
+  ok((await carol.req('/api/auth/delete-account', { body: { password: 'wrong' } })).status === 401, 'wrong password refuses account deletion');
+  const delAcc = await carol.req('/api/auth/delete-account', { body: { password: 'carolpass2' } });
+  ok(delAcc.status === 200 && delAcc.data.deletedDocuments === 1, 'carol deletes her account and sent document');
+  ok((await new Client().login(uname, 'carolpass2')).status === 401 && (await anon.req(`/api/documents/${carolDoc}`)).status === 404, 'deleted account and its document are gone');
+
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 }

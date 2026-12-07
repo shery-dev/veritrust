@@ -13,7 +13,7 @@ import {
 import { getDb, getHmacSecret, nowIso, SNAPSHOTS_DELETE_TRIGGER_SQL } from './db';
 import { buildFormDocx, DOCX_MIME, formParagraphs, sealUploadedDocx, uploadedParagraphs, type FormFields, type SealInfo } from './docx';
 import { AppError } from './errors';
-import { hashPassword, type SessionUser } from './auth';
+import { hashPassword, verifyPassword, type SessionUser } from './auth';
 import crypto from 'node:crypto';
 
 export { AppError };
@@ -770,6 +770,17 @@ export async function prepareUpdate(id: string, me: SessionUser, changes: { titl
   return { input, version: await nextVersion(id) };
 }
 
+function purgeDocStatements(docIds: string[]) {
+  const placeholders = docIds.map(() => '?').join(',');
+  return [
+    { sql: 'DROP TRIGGER IF EXISTS snapshots_append_only_delete' },
+    { sql: `DELETE FROM snapshots WHERE doc_id IN (${placeholders})`, params: docIds },
+    { sql: `DELETE FROM events WHERE doc_id IN (${placeholders})`, params: docIds },
+    { sql: `DELETE FROM documents WHERE id IN (${placeholders})`, params: docIds },
+    { sql: SNAPSHOTS_DELETE_TRIGGER_SQL },
+  ];
+}
+
 /**
  * Permanently delete one or more documents (and all their snapshots and events) to free database space.
  * Only the sender (issuer) of each document may delete it.
@@ -788,20 +799,52 @@ export async function deleteDocuments(ids: string[], me: SessionUser) {
     }
   }
 
-  const placeholders = uniqueIds.map(() => '?').join(',');
-  await db.batch([
-    { sql: 'DROP TRIGGER IF EXISTS snapshots_append_only_delete' },
-    { sql: `DELETE FROM snapshots WHERE doc_id IN (${placeholders})`, params: uniqueIds },
-    { sql: `DELETE FROM events WHERE doc_id IN (${placeholders})`, params: uniqueIds },
-    { sql: `DELETE FROM documents WHERE id IN (${placeholders})`, params: uniqueIds },
-    { sql: SNAPSHOTS_DELETE_TRIGGER_SQL },
-  ], true);
+  await db.batch(purgeDocStatements(uniqueIds), true);
 
   return { deleted: uniqueIds.length, ids: uniqueIds };
 }
 
 export async function deleteDocument(id: string, me: SessionUser) {
   return deleteDocuments([id], me);
+}
+
+/** Change the logged-in user's password (requires verifying their current password and revokes old sessions). */
+export async function changePassword(me: SessionUser, oldPassword: string, newPassword: string) {
+  const user = await getUser(me.id);
+  if (!verifyPassword(oldPassword ?? '', user.password_hash)) {
+    throw new AppError('Current password is incorrect.', 401);
+  }
+  if ((newPassword ?? '').length < 6) {
+    throw new AppError('New password must be at least 6 characters.');
+  }
+  if (newPassword === oldPassword) {
+    throw new AppError('New password must be different from your current password.');
+  }
+  const db = await getDb();
+  await db.batch([
+    { sql: 'UPDATE users SET password_hash = ? WHERE id = ?', params: [hashPassword(newPassword), user.id] },
+    { sql: 'DELETE FROM sessions WHERE user_id = ?', params: [user.id] },
+  ], true);
+  await logEvent(null, 'account', `${user.name} changed their password`);
+  return { ok: true };
+}
+
+/** Permanently delete the logged-in user's account, keys, sessions, and sent documents. */
+export async function deleteAccount(me: SessionUser, password: string) {
+  const user = await getUser(me.id);
+  if (!verifyPassword(password ?? '', user.password_hash)) {
+    throw new AppError('Current password is incorrect.', 401);
+  }
+  const db = await getDb();
+  const sentDocs = await db.all<{ id: string }>('SELECT id FROM documents WHERE issuer_id = ?', [user.id]);
+  const sentIds = sentDocs.map((d) => d.id);
+  await db.batch([
+    ...(sentIds.length > 0 ? purgeDocStatements(sentIds) : []),
+    { sql: 'DELETE FROM sessions WHERE user_id = ?', params: [user.id] },
+    { sql: 'DELETE FROM keys WHERE user_id = ?', params: [user.id] },
+    { sql: 'DELETE FROM users WHERE id = ?', params: [user.id] },
+  ], true);
+  return { ok: true, deletedDocuments: sentIds.length };
 }
 
 /* ------------------------------------------------------------------ */
