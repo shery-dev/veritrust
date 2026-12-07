@@ -73,7 +73,7 @@ export default function SettingsPage() {
         <Avatar name={me.name} color={me.color} />
         <div>
           <h1 className="flex items-center gap-2 text-3xl font-bold text-slate-900"><Settings className="h-7 w-7 text-slate-400" /> Account settings</h1>
-          <p className="text-sm text-slate-500">{me.name} · {me.role} · @{me.username}</p>
+          <p className="text-sm text-slate-500">{me.name} · {me.role} · @{me.username} · {me.email ? me.email : 'Demo account (no email)'}</p>
         </div>
       </div>
 

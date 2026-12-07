@@ -3,6 +3,7 @@
 // editing the .docx XML with jszip, like Word would), upload them back and check the verdicts.
 import JSZip from 'jszip';
 import Database from 'better-sqlite3';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -15,23 +16,32 @@ function loadEnvLocal() {
   );
 }
 
-async function tamperDocumentInDb(sql) {
+async function runDbSql(sql, params = []) {
   const local = loadEnvLocal();
   const tursoUrl = process.env.TURSO_DATABASE_URL ?? local.TURSO_DATABASE_URL;
   const tursoToken = process.env.TURSO_AUTH_TOKEN ?? local.TURSO_AUTH_TOKEN;
   if (tursoUrl) {
     const endpoint = tursoUrl.replace(/^libsql:\/\//i, 'https://').replace(/\/+$/, '') + '/v2/pipeline';
+    const args = params.map((v) => typeof v === 'number' ? { type: 'integer', value: String(v) } : v == null ? { type: 'null', value: null } : { type: 'text', value: String(v) });
     const res = await fetch(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...(tursoToken ? { Authorization: `Bearer ${tursoToken}` } : {}) },
-      body: JSON.stringify({ requests: [{ type: 'execute', stmt: { sql } }, { type: 'close' }] }),
+      body: JSON.stringify({ requests: [{ type: 'execute', stmt: { sql, args } }, { type: 'close' }] }),
     });
-    if (!res.ok) throw new Error(`Turso tamper failed: ${res.status}`);
+    if (!res.ok) throw new Error(`Turso query failed: ${res.status}`);
     return;
   }
   const db = new Database(path.join(process.cwd(), 'data', 'veriseal.db'));
-  db.prepare(sql).run();
+  db.prepare(sql).run(...params);
   db.close();
+}
+
+function getTestHmacSecret() {
+  const local = loadEnvLocal();
+  if (process.env.VERISEAL_HMAC_SECRET ?? local.VERISEAL_HMAC_SECRET) {
+    return Buffer.from(process.env.VERISEAL_HMAC_SECRET ?? local.VERISEAL_HMAC_SECRET, 'utf8');
+  }
+  return Buffer.from(fs.readFileSync(path.join(process.cwd(), 'data', 'hmac-secret.key'), 'utf8').trim(), 'hex');
 }
 
 const BASE = process.env.VERISEAL_URL ?? 'http://localhost:3000';
@@ -90,7 +100,9 @@ async function main() {
   ok((await alice.login('alice')).status === 200, 'demo data reset, alice logs in again');
   await bob.login('bob'); await syed.login('syed');
   const uname = `carol${Date.now() % 100000}`;
-  const made = await alice.req('/api/auth/signup', { body: { username: uname, name: 'Carol Test', password: 'carolpass1', forSomeoneElse: true } });
+  const carolEmail = `${uname}@example.com`;
+  ok((await anon.req('/api/auth/signup', { body: { username: uname, name: 'Carol Test', email: carolEmail, password: 'carolpass1' } })).status === 400, 'direct self-signup without OTP is refused');
+  const made = await alice.req('/api/auth/signup', { body: { username: uname, name: 'Carol Test', email: carolEmail, password: 'carolpass1', forSomeoneElse: true } });
   ok(made.status === 200 && made.data.loggedIn === false, 'alice creates an account for someone else (stays logged in)');
   ok((await new Client().login(uname, 'carolpass1')).status === 200, 'the new person can log in with their password');
   const me = await alice.req('/api/auth/me');
@@ -142,7 +154,7 @@ async function main() {
   ok((await bob.req('/api/documents/VS-INV-0142/amend', { body: { changes: { amount: '1.00' } } })).status === 403, 'bob cannot update alice’s document');
 
   console.log('\nDatabase tampering and recovery');
-  await tamperDocumentInDb("UPDATE documents SET amount = '99999.00' WHERE id = 'VS-INV-0142'");
+  await runDbSql("UPDATE documents SET amount = '99999.00' WHERE id = 'VS-INV-0142'");
   let d = (await anon.req('/api/documents/VS-INV-0142')).data;
   ok(d.verification?.status === 'TAMPERED', 'direct database edit is detected', d.verification?.status);
   const fresh = await alice.download('VS-INV-0142');
@@ -170,11 +182,24 @@ async function main() {
   ok((await carol.req('/api/auth/change-password', { body: { oldPassword: 'carolpass1', newPassword: 'carolpass2' } })).status === 200, 'carol changes her password');
   ok((await new Client().login(uname, 'carolpass1')).status === 401, 'old password no longer works');
   ok((await new Client().login(uname, 'carolpass2')).status === 200, 'new password logs in');
+
+  console.log('\nEmail OTP password reset');
+  const testOtp = '654321';
+  const otpHash = crypto.createHmac('sha256', getTestHmacSecret()).update(`reset:${carolEmail}:${testOtp}`).digest('hex');
+  const now = new Date().toISOString();
+  const exp = new Date(Date.now() + 600_000).toISOString();
+  await runDbSql('INSERT INTO email_otps (id,email,purpose,otp_hash,payload_json,attempts,expires_at,created_at) VALUES (?,?,?,?,?,?,?,?)',
+    [`OTP-TEST-${Date.now()}`, carolEmail, 'reset', otpHash, null, 0, exp, now]);
+  ok((await anon.req('/api/auth/forgot-password', { body: { email: carolEmail, otp: '000000', newPassword: 'carolpass3' } })).status === 401, 'wrong OTP is refused');
+  ok((await anon.req('/api/auth/forgot-password', { body: { email: carolEmail, otp: testOtp, newPassword: 'carolpass3' } })).status === 200, 'valid OTP resets password');
+  ok((await new Client().login(uname, 'carolpass3')).status === 200, 'password after OTP reset logs in');
+  await carol.login(uname, 'carolpass3');
+
   const carolDoc = (await carol.req('/api/documents', { body: { recipientId: 'bob', docType: 'Invoice', title: 'Carol temp', mode: 'public', content: 'Temp' } })).data.docId;
   ok((await carol.req('/api/auth/delete-account', { body: { password: 'wrong' } })).status === 401, 'wrong password refuses account deletion');
-  const delAcc = await carol.req('/api/auth/delete-account', { body: { password: 'carolpass2' } });
+  const delAcc = await carol.req('/api/auth/delete-account', { body: { password: 'carolpass3' } });
   ok(delAcc.status === 200 && delAcc.data.deletedDocuments === 1, 'carol deletes her account and sent document');
-  ok((await new Client().login(uname, 'carolpass2')).status === 401 && (await anon.req(`/api/documents/${carolDoc}`)).status === 404, 'deleted account and its document are gone');
+  ok((await new Client().login(uname, 'carolpass3')).status === 401 && (await anon.req(`/api/documents/${carolDoc}`)).status === 404, 'deleted account and its document are gone');
 
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);

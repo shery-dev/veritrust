@@ -14,6 +14,7 @@ import { getDb, getHmacSecret, nowIso, SNAPSHOTS_DELETE_TRIGGER_SQL } from './db
 import { buildFormDocx, DOCX_MIME, formParagraphs, sealUploadedDocx, uploadedParagraphs, type FormFields, type SealInfo } from './docx';
 import { AppError } from './errors';
 import { hashPassword, verifyPassword, type SessionUser } from './auth';
+import { sendOtpEmail, type OtpPurpose } from './email';
 import crypto from 'node:crypto';
 
 export { AppError };
@@ -27,7 +28,7 @@ export type DocType = (typeof DOC_TYPES)[number];
 export type DocMode = 'public' | 'confidential';
 
 export interface UserRow {
-  id: string; username: string; name: string; role: string; initials: string; color: string;
+  id: string; username: string; email?: string | null; name: string; role: string; initials: string; color: string;
   password_hash: string; created_by: string | null; created_at: string;
 }
 export interface KeyRow {
@@ -99,7 +100,7 @@ const CRYPTO_COLUMNS = new Set<keyof DocRow>(['sha256', 'signature', 'sig_alg', 
 const COLORS = ['#10b981', '#0ea5e9', '#8b5cf6', '#f59e0b', '#ef4444', '#ec4899', '#14b8a6', '#6366f1'];
 
 export function publicUser(u: UserRow | SessionUser) {
-  return { id: u.id, username: u.username, name: u.name, role: u.role, initials: u.initials, color: u.color };
+  return { id: u.id, username: u.username, email: u.email ?? null, name: u.name, role: u.role, initials: u.initials, color: u.color };
 }
 export async function listUsers(): Promise<UserRow[]> {
   return (await getDb()).all<UserRow>('SELECT * FROM users ORDER BY created_at, name');
@@ -111,6 +112,9 @@ export async function getUser(id: string): Promise<UserRow> {
 }
 export async function findUserByUsername(username: string): Promise<UserRow | undefined> {
   return (await getDb()).get<UserRow>('SELECT * FROM users WHERE username = ?', [username.trim().toLowerCase()]);
+}
+export async function findUserByEmail(email: string): Promise<UserRow | undefined> {
+  return (await getDb()).get<UserRow>('SELECT * FROM users WHERE LOWER(email) = ?', [email.trim().toLowerCase()]);
 }
 export async function getKey(id: string | null | undefined): Promise<KeyRow | undefined> {
   if (!id) return undefined;
@@ -125,20 +129,41 @@ export async function keysOf(userId: string): Promise<KeyRow[]> {
   return (await getDb()).all<KeyRow>('SELECT * FROM keys WHERE user_id = ? ORDER BY created_at DESC', [userId]);
 }
 
-export async function createAccount(input: { username: string; name: string; role?: string; password: string; keyAlgorithm?: KeyAlgorithm; createdBy?: string | null; createdAt?: string }) {
-  const username = (input.username ?? '').trim().toLowerCase();
-  const name = (input.name ?? '').trim();
+function normalizeEmail(raw: string | null | undefined, required: boolean): string | null {
+  const email = (raw ?? '').trim().toLowerCase();
+  if (!email) {
+    if (required) throw new AppError('Please enter a valid email address.');
+    return null;
+  }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 120) {
+    throw new AppError('Please enter a valid email address.');
+  }
+  return email;
+}
+
+function validateUsernameAndName(usernameRaw: string, nameRaw: string) {
+  const username = (usernameRaw ?? '').trim().toLowerCase();
+  const name = (nameRaw ?? '').trim();
   if (!/^[a-z0-9._-]{3,32}$/.test(username)) throw new AppError('Username must be 3–32 characters: letters, numbers, dot, dash or underscore.');
   if (name.length < 2 || name.length > 60) throw new AppError('Please enter a full name (2–60 characters).');
-  if ((input.password ?? '').length < 6) throw new AppError('Password must be at least 6 characters.');
+  return { username, name };
+}
+
+async function insertUserAccount(input: {
+  username: string; name: string; role?: string; email?: string | null; passwordHash: string;
+  keyAlgorithm?: KeyAlgorithm; createdBy?: string | null; createdAt?: string;
+}) {
+  const { username, name } = validateUsernameAndName(input.username, input.name);
+  const email = normalizeEmail(input.email, false);
   if (await findUserByUsername(username)) throw new AppError(`The username "${username}" is already taken.`, 409);
+  if (email && (await findUserByEmail(email))) throw new AppError(`An account with "${email}" already exists.`, 409);
   const initials = name.split(/\s+/).map((p) => p[0]).join('').slice(0, 2).toUpperCase();
   const db = await getDb();
   const count = (await db.get<{ n: number }>('SELECT COUNT(*) AS n FROM users'))?.n ?? 0;
   const createdAt = input.createdAt ?? nowIso();
   await db.run(
-    'INSERT INTO users (id,username,name,role,initials,color,password_hash,created_by,created_at) VALUES (?,?,?,?,?,?,?,?,?)',
-    [username, username, name, (input.role ?? '').trim() || 'Member', initials, COLORS[count % COLORS.length], hashPassword(input.password), input.createdBy ?? null, createdAt],
+    'INSERT INTO users (id,username,email,name,role,initials,color,password_hash,created_by,created_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
+    [username, username, email, name, (input.role ?? '').trim() || 'Member', initials, COLORS[count % COLORS.length], input.passwordHash, input.createdBy ?? null, createdAt],
   );
   await createKey(username, input.keyAlgorithm ?? 'ECC-P256', { createdAt, silent: true });
   if (input.createdBy !== undefined) {
@@ -147,6 +172,11 @@ export async function createAccount(input: { username: string; name: string; rol
       : `${name} (@${username}) signed up`);
   }
   return getUser(username);
+}
+
+export async function createAccount(input: { username: string; name: string; role?: string; email?: string | null; password: string; keyAlgorithm?: KeyAlgorithm; createdBy?: string | null; createdAt?: string }) {
+  if ((input.password ?? '').length < 6) throw new AppError('Password must be at least 6 characters.');
+  return insertUserAccount({ ...input, passwordHash: hashPassword(input.password) });
 }
 
 export async function createKey(userId: string, algorithm: KeyAlgorithm, opts: { createdAt?: string; silent?: boolean } = {}): Promise<KeyRow> {
@@ -840,11 +870,122 @@ export async function deleteAccount(me: SessionUser, password: string) {
   const sentIds = sentDocs.map((d) => d.id);
   await db.batch([
     ...(sentIds.length > 0 ? purgeDocStatements(sentIds) : []),
+    ...(user.email ? [{ sql: 'DELETE FROM email_otps WHERE email = ?', params: [user.email.toLowerCase()] }] : []),
     { sql: 'DELETE FROM sessions WHERE user_id = ?', params: [user.id] },
     { sql: 'DELETE FROM keys WHERE user_id = ?', params: [user.id] },
     { sql: 'DELETE FROM users WHERE id = ?', params: [user.id] },
   ], true);
   return { ok: true, deletedDocuments: sentIds.length };
+}
+
+/* ------------------------------------------------------------------ */
+/* Email OTP (Signup & Forgot Password via Brevo)                      */
+/* ------------------------------------------------------------------ */
+
+const OTP_TTL_MS = 10 * 60 * 1000;
+const OTP_MAX_ATTEMPTS = 5;
+
+function otpDigest(purpose: OtpPurpose, email: string, otp: string): string {
+  return hmacSha256Hex(getHmacSecret(), `${purpose}:${email}:${otp.trim()}`);
+}
+
+async function storeAndSendOtp(purpose: OtpPurpose, email: string, name: string, payloadJson: string | null) {
+  const otp = String(crypto.randomInt(100000, 1000000));
+  const now = nowIso();
+  const expiresAt = new Date(Date.now() + OTP_TTL_MS).toISOString();
+  await sendOtpEmail(email, name, otp, purpose);
+  const db = await getDb();
+  await db.batch([
+    { sql: 'DELETE FROM email_otps WHERE expires_at < ?', params: [now] },
+    { sql: 'DELETE FROM email_otps WHERE email = ? AND purpose = ?', params: [email, purpose] },
+    {
+      sql: 'INSERT INTO email_otps (id,email,purpose,otp_hash,payload_json,attempts,expires_at,created_at) VALUES (?,?,?,?,?,?,?,?)',
+      params: [randomId('OTP', 6), email, purpose, otpDigest(purpose, email, otp), payloadJson, 0, expiresAt, now],
+    },
+  ], true);
+}
+
+async function verifyAndConsumeOtp(purpose: OtpPurpose, email: string, otpRaw: string) {
+  const otp = (otpRaw ?? '').trim();
+  if (!/^\d{6}$/.test(otp)) throw new AppError('Please enter the 6-digit verification code.', 400);
+  const db = await getDb();
+  const now = nowIso();
+  await db.run('DELETE FROM email_otps WHERE expires_at < ?', [now]);
+  const row = await db.get<{ id: string; otp_hash: string; payload_json: string | null; attempts: number; expires_at: string }>(
+    'SELECT id, otp_hash, payload_json, attempts, expires_at FROM email_otps WHERE email = ? AND purpose = ? ORDER BY created_at DESC LIMIT 1',
+    [email, purpose],
+  );
+  if (!row || row.expires_at < now) {
+    throw new AppError('Verification code expired or not found. Please request a new code.', 400);
+  }
+  if (!safeEqualHex(row.otp_hash, otpDigest(purpose, email, otp))) {
+    const next = row.attempts + 1;
+    if (next >= OTP_MAX_ATTEMPTS) {
+      await db.run('DELETE FROM email_otps WHERE id = ?', [row.id]);
+      throw new AppError('Too many wrong attempts. Please request a new verification code.', 429);
+    }
+    await db.run('UPDATE email_otps SET attempts = ? WHERE id = ?', [next, row.id]);
+    throw new AppError('Invalid verification code.', 401);
+  }
+  await db.run('DELETE FROM email_otps WHERE id = ?', [row.id]);
+  return row.payload_json;
+}
+
+export async function requestSignupOtp(input: {
+  username: string; name: string; role?: string; email: string; password: string; keyAlgorithm?: KeyAlgorithm;
+}) {
+  const { username, name } = validateUsernameAndName(input.username, input.name);
+  const email = normalizeEmail(input.email, true)!;
+  if ((input.password ?? '').length < 6) throw new AppError('Password must be at least 6 characters.');
+  const alg = input.keyAlgorithm ?? 'ECC-P256';
+  if (alg !== 'ECC-P256' && alg !== 'RSA-2048') throw new AppError('Algorithm must be ECC-P256 or RSA-2048');
+  if (await findUserByUsername(username)) throw new AppError(`The username "${username}" is already taken.`, 409);
+  if (await findUserByEmail(email)) throw new AppError(`An account with "${email}" already exists.`, 409);
+
+  const payload = JSON.stringify({
+    username,
+    name,
+    role: (input.role ?? '').trim() || 'Member',
+    email,
+    passwordHash: hashPassword(input.password),
+    keyAlgorithm: alg,
+  });
+  await storeAndSendOtp('signup', email, name, payload);
+  return { ok: true, email };
+}
+
+export async function verifySignupOtp(emailRaw: string, otpRaw: string) {
+  const email = normalizeEmail(emailRaw, true)!;
+  const payloadJson = await verifyAndConsumeOtp('signup', email, otpRaw);
+  if (!payloadJson) throw new AppError('Signup request data missing. Please start again.', 400);
+  const p = JSON.parse(payloadJson) as {
+    username: string; name: string; role: string; email: string; passwordHash: string; keyAlgorithm: KeyAlgorithm;
+  };
+  return insertUserAccount({ ...p, createdBy: null });
+}
+
+export async function requestPasswordResetOtp(emailRaw: string) {
+  const email = normalizeEmail(emailRaw, true)!;
+  const user = await findUserByEmail(email);
+  if (user) {
+    await storeAndSendOtp('reset', email, user.name, null);
+  }
+  return { ok: true, message: 'If an account with that email exists, a 6-digit verification code has been sent.' };
+}
+
+export async function resetPasswordWithOtp(emailRaw: string, otpRaw: string, newPassword: string) {
+  const email = normalizeEmail(emailRaw, true)!;
+  if ((newPassword ?? '').length < 6) throw new AppError('New password must be at least 6 characters.');
+  await verifyAndConsumeOtp('reset', email, otpRaw);
+  const user = await findUserByEmail(email);
+  if (!user) throw new AppError('Account not found.', 404);
+  const db = await getDb();
+  await db.batch([
+    { sql: 'UPDATE users SET password_hash = ? WHERE id = ?', params: [hashPassword(newPassword), user.id] },
+    { sql: 'DELETE FROM sessions WHERE user_id = ?', params: [user.id] },
+  ], true);
+  await logEvent(null, 'account', `${user.name} reset their password via email verification`);
+  return { ok: true };
 }
 
 /* ------------------------------------------------------------------ */

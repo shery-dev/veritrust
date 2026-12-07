@@ -38,8 +38,13 @@ export default function LoginPage() {
         <form onSubmit={(e) => { e.preventDefault(); login(); }} className="mt-6 space-y-4">
           <label className="block"><span className="mb-1.5 block text-sm font-medium text-slate-700">Username</span>
             <input className={input} value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" autoFocus required /></label>
-          <label className="block"><span className="mb-1.5 block text-sm font-medium text-slate-700">Password</span>
-            <input type="password" className={input} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required /></label>
+          <label className="block">
+            <div className="mb-1.5 flex items-center justify-between">
+              <span className="text-sm font-medium text-slate-700">Password</span>
+              <Link href="/forgot-password" className="text-xs font-medium text-emerald-700 hover:underline">Forgot password?</Link>
+            </div>
+            <input type="password" className={input} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required />
+          </label>
           {error && <p className="rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</p>}
           <button className={`${btn.primary} w-full py-3`} disabled={busy}>{busy ? <Spinner /> : <LogIn className="h-4 w-4" />} Log in</button>
         </form>

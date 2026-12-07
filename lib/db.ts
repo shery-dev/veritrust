@@ -25,6 +25,7 @@ const SCHEMA_STATEMENTS = [
   `CREATE TABLE IF NOT EXISTS users (
     id             TEXT PRIMARY KEY,
     username       TEXT NOT NULL UNIQUE,
+    email          TEXT,
     name           TEXT NOT NULL,
     role           TEXT NOT NULL,
     initials       TEXT NOT NULL,
@@ -32,6 +33,16 @@ const SCHEMA_STATEMENTS = [
     password_hash  TEXT NOT NULL,
     created_by     TEXT,
     created_at     TEXT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS email_otps (
+    id            TEXT PRIMARY KEY,
+    email         TEXT NOT NULL,
+    purpose       TEXT NOT NULL,
+    otp_hash      TEXT NOT NULL,
+    payload_json  TEXT,
+    attempts      INTEGER NOT NULL DEFAULT 0,
+    expires_at    TEXT NOT NULL,
+    created_at    TEXT NOT NULL
   )`,
   `CREATE TABLE IF NOT EXISTS sessions (
     token_hash  TEXT PRIMARY KEY,
@@ -124,6 +135,7 @@ const SCHEMA_STATEMENTS = [
 const DROP_STATEMENTS = [
   'DROP TRIGGER IF EXISTS snapshots_append_only_update',
   'DROP TRIGGER IF EXISTS snapshots_append_only_delete',
+  'DROP TABLE IF EXISTS email_otps',
   'DROP TABLE IF EXISTS events',
   'DROP TABLE IF EXISTS snapshots',
   'DROP TABLE IF EXISTS documents',
@@ -342,6 +354,14 @@ export function isTursoConfigured(): boolean {
   return !!process.env.TURSO_DATABASE_URL?.trim();
 }
 
+async function ensureMigrations(client: DbClient) {
+  const cols = await client.all<{ name: string }>('PRAGMA table_info(users)');
+  if (!cols.some((c) => c.name === 'email')) {
+    await client.run('ALTER TABLE users ADD COLUMN email TEXT');
+  }
+  await client.run('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users(email) WHERE email IS NOT NULL');
+}
+
 export async function getDb(): Promise<DbClient> {
   const seedingClient = bootClient.getStore();
   if (seedingClient) return seedingClient;
@@ -352,6 +372,7 @@ export async function getDb(): Promise<DbClient> {
       const client = tursoUrl
         ? await createTursoClient(tursoUrl, process.env.TURSO_AUTH_TOKEN?.trim())
         : createLocalClient();
+      await ensureMigrations(client);
       const row = await client.get<{ count: number }>('SELECT COUNT(*) AS count FROM users');
       if (!row || row.count === 0) {
         await bootClient.run(client, () => seed());
@@ -389,6 +410,7 @@ export async function resetDatabase() {
     const db = await getDb();
     await db.batch(DROP_STATEMENTS.map((sql) => ({ sql })), false);
     await db.batch(SCHEMA_STATEMENTS.map((sql) => ({ sql })), false);
+    await ensureMigrations(db);
     await seed();
     return;
   }

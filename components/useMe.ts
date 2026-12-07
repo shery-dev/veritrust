@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from './ui';
 
-export interface Me { id: string; username: string; name: string; role: string; initials: string; color: string }
+export interface Me { id: string; username: string; email?: string | null; name: string; role: string; initials: string; color: string }
 
 /** Tell every useMe() hook (e.g. the nav bar) that the login state changed. */
 export const announceAuthChange = () => window.dispatchEvent(new Event('veriseal-auth'));

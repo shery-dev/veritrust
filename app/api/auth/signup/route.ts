@@ -1,22 +1,24 @@
 import { createAccount, publicUser } from '@/lib/documents';
-import { currentUser, startSession } from '@/lib/auth';
+import { currentUser } from '@/lib/auth';
+import { AppError } from '@/lib/errors';
 import { body, handle } from '@/lib/http';
 import type { KeyAlgorithm } from '@/lib/crypto';
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
 /**
- * Create an account (with its own fresh keypair).
- * - Not logged in: signs up and logs in as the new user.
- * - Logged in with forSomeoneElse: creates an account for another person and stays logged in as yourself.
+ * Admin/member creation of an account for someone else (`forSomeoneElse: true`).
+ * Public self-signup uses `/api/auth/otp/request` + `/api/auth/otp/verify-signup` so email is verified.
  */
 export async function POST(req: Request) {
   return handle(async () => {
-    const b = await body<{ username: string; name: string; role?: string; password: string; keyAlgorithm?: KeyAlgorithm; forSomeoneElse?: boolean }>(req);
+    const b = await body<{ username: string; name: string; role?: string; email?: string; password: string; keyAlgorithm?: KeyAlgorithm; forSomeoneElse?: boolean }>(req);
     const me = await currentUser();
     const forOther = !!(b.forSomeoneElse && me);
-    const user = await createAccount({ ...b, createdBy: forOther ? me!.id : null });
-    if (!forOther) await startSession(user.id);
-    return { user: publicUser(user), loggedIn: !forOther };
+    if (!forOther) {
+      throw new AppError('Please verify your email with an OTP code to create an account.', 400);
+    }
+    const user = await createAccount({ ...b, createdBy: me!.id });
+    return { user: publicUser(user), loggedIn: false };
   });
 }

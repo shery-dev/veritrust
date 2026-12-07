@@ -11,7 +11,7 @@ import { sha256Hex } from './crypto';
 export const SESSION_COOKIE = 'vs_session';
 const SESSION_DAYS = 7;
 
-export interface SessionUser { id: string; username: string; name: string; role: string; initials: string; color: string }
+export interface SessionUser { id: string; username: string; email?: string | null; name: string; role: string; initials: string; color: string }
 
 export function hashPassword(password: string): string {
   const salt = crypto.randomBytes(16);
@@ -53,7 +53,7 @@ export async function currentUser(): Promise<SessionUser | null> {
   if (!token) return null;
   const db = await getDb();
   const row = await db.get<SessionUser & { expires_at: string }>(
-    `SELECT u.id, u.username, u.name, u.role, u.initials, u.color, s.expires_at
+    `SELECT u.id, u.username, u.email, u.name, u.role, u.initials, u.color, s.expires_at
        FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?`,
     [sha256Hex(token)],
   );

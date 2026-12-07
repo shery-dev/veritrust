@@ -88,10 +88,13 @@ VeriTrust includes a dual-mode database adapter in [`lib/db.ts`](lib/db.ts):
    node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
    ```
 3. For local testing against Turso, copy `.env.example` to `.env.local` and fill in your values.
-4. For **Vercel**, add these three Environment Variables in **Project Settings → Environment Variables**:
+4. For **Vercel**, add these Environment Variables in **Project Settings → Environment Variables**:
    - `TURSO_DATABASE_URL` — e.g. `libsql://your-db.turso.io`
    - `TURSO_AUTH_TOKEN` — your Turso token
    - `VERISEAL_HMAC_SECRET` — your 64-character hex secret
+   - `BREVO_API_KEY` — your Brevo v3 API key *(for email OTP on self-signup & forgot password)*
+   - `BREVO_SENDER_EMAIL` — your verified sender email in Brevo
+   - `BREVO_SENDER_NAME` — optional display name (defaults to `VeriTrust`)
 
 ---
 
