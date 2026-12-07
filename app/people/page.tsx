@@ -45,7 +45,7 @@ export default function PeoplePage() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="flex items-center gap-2 text-3xl font-bold text-slate-900"><Users className="h-7 w-7 text-slate-400" /> People</h1>
-          <p className="mt-1 text-slate-600">Everyone who can send and receive sealed documents. Each person has their own digital key.</p>
+          <p className="mt-1 text-slate-600">Everyone who can send and receive protected documents. Each person has their own digital key.</p>
         </div>
         <button onClick={() => { setShowAdd((s) => !s); setCreated(null); }} className={btn.primary}><UserPlus className="h-4 w-4" /> Add a person</button>
       </div>
@@ -67,7 +67,7 @@ export default function PeoplePage() {
             <div className="font-semibold text-emerald-900">Account created for {created.name}</div>
             <div className="text-sm text-emerald-800">Username <b className="font-mono">{created.username}</b> · Temporary password <b className="font-mono">{created.password}</b></div>
           </div>
-          <CopyButton text={`VeriSeal login — username: ${created.username}, password: ${created.password}`} label="Copy login details" />
+          <CopyButton text={`VeriTrust login — username: ${created.username}, password: ${created.password}`} label="Copy login details" />
         </div>
       )}
 
@@ -94,7 +94,7 @@ export default function PeoplePage() {
                 <Technical label="Show key details">
                   {k && (
                     <>
-                      <div className="text-xs text-slate-500">Public key fingerprint (SHA-256) — this is how VeriSeal recognises {isMe ? 'your' : 'their'} seal:</div>
+                      <div className="text-xs text-slate-500">Public key fingerprint (SHA-256) — this is how VeriTrust verifies {isMe ? 'your' : 'their'} signature:</div>
                       <div className="hash rounded-lg bg-slate-50 p-2 text-[11px] text-slate-700">{k.fingerprint}</div>
                       <pre className="hash max-h-28 overflow-auto rounded-lg bg-slate-50 p-2 text-[10px] text-slate-600">{k.publicPem}</pre>
                       <div className="text-xs text-slate-500">Signs with {k.signatureAlgorithm}. {('keyCount' in u ? u.keyCount : 1)} key(s) in total — older keys are kept so old documents still verify.</div>

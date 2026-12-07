@@ -34,7 +34,7 @@ export default function LoginPage() {
       <div className="rounded-3xl border border-slate-200 bg-white p-8 shadow-sm">
         <span className="grid h-12 w-12 place-items-center rounded-2xl bg-emerald-600 text-white"><ShieldCheck className="h-6 w-6" /></span>
         <h1 className="mt-4 text-2xl font-bold text-slate-900">Welcome back</h1>
-        <p className="mt-1 text-slate-500">Log in to seal documents and see what was sent to you.</p>
+        <p className="mt-1 text-slate-500">Log in to protect documents and see what was sent to you.</p>
         <form onSubmit={(e) => { e.preventDefault(); login(); }} className="mt-6 space-y-4">
           <label className="block"><span className="mb-1.5 block text-sm font-medium text-slate-700">Username</span>
             <input className={input} value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" autoFocus required /></label>

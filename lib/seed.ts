@@ -44,8 +44,8 @@ export async function seed() {
   await issueDocument('syed', { ...cert, content: 'This certifies that Alice Carter has completed CS-4120 Information Security with distinction.\nFinal grade: A- (corrected after re-marking)\nIssued by the Office of the Registrar.' },
     { persist: true, docId: 'VS-CRT-2026', version: 2, issuedAt: daysAgo(2), note: 'Grade corrected after re-marking', silent: true });
 
-  await logEvent('VS-INV-0142', 'create', 'Alice Carter sealed version 1 for Bob Mitchell');
-  await logEvent('VS-AGR-0007', 'create', 'Alice Carter sealed version 1 for Bob Mitchell (private)');
-  await logEvent('VS-CRT-2026', 'create', 'Syed Hassan sealed version 1 for Alice Carter');
+  await logEvent('VS-INV-0142', 'create', 'Alice Carter protected version 1 for Bob Mitchell');
+  await logEvent('VS-AGR-0007', 'create', 'Alice Carter protected version 1 for Bob Mitchell (private)');
+  await logEvent('VS-CRT-2026', 'create', 'Syed Hassan protected version 1 for Alice Carter');
   await logEvent('VS-CRT-2026', 'amend', 'Syed Hassan updated to version 2 — grade corrected after re-marking');
 }

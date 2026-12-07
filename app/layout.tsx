@@ -3,8 +3,8 @@ import Nav from '@/components/Nav';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'VeriSeal — Prove a document is genuine',
-  description: 'Seal documents with digital signatures, detect any secret change, and restore the original.',
+  title: 'VeriTrust — Prove a document is genuine',
+  description: 'Protect documents with digital signatures, detect any secret change, and restore the original.',
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
@@ -17,7 +17,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <Nav />
         <main className="mx-auto max-w-6xl px-4 pb-16 pt-8 sm:px-6">{children}</main>
         <footer className="border-t border-slate-200 py-6 text-center text-xs text-slate-400">
-          VeriSeal · Information Security project · SHA-256 · HMAC · ECDSA / RSA-PSS · AES-256-GCM · RSA-OAEP
+          VeriTrust · Information Security project · SHA-256 · HMAC · ECDSA / RSA-PSS · AES-256-GCM · RSA-OAEP
         </footer>
       </body>
     </html>

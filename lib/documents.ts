@@ -86,7 +86,7 @@ export const FIELD_LABELS: Partial<Record<keyof DocRow, string>> = {
   enc_recipient_key_id: 'Recipient key ID', enc_recipient_fp: 'Recipient key fingerprint',
   enc_sender_wrapped_key: 'Sender key copy', enc_sender_key_wrap: 'Sender key-wrap algorithm', enc_sender_ephemeral_pub: 'Sender ECIES key',
   enc_sender_key_id: 'Sender key ID', enc_sender_fp: 'Sender key fingerprint',
-  file_salt: 'Word seal salt', file_units: 'Word seal fingerprints', file_digest: 'Word seal ID', file_sig: 'Word seal signature',
+  file_salt: 'Word protection salt', file_units: 'Word protection fingerprints', file_digest: 'Word protection ID', file_sig: 'Word protection signature',
   sha256: 'Stored SHA-256 digest', signature: 'Digital signature', sig_alg: 'Signature algorithm',
   signer_key_id: 'Signer key ID', signer_fp: 'Signer key fingerprint', hmac: 'HMAC-SHA256 tag',
 };
@@ -276,7 +276,7 @@ function validate(input: IssueInput) {
   if (!['public', 'confidential'].includes(input.mode)) throw new AppError('Invalid mode');
   if (input.title.length > 200 || (input.content ?? '').length > 50_000) throw new AppError('Title or content is too long.');
   if (input.attachment && Buffer.from(input.attachment.b64, 'base64').length > MAX_ATTACHMENT) throw new AppError('Files must be at most 5 MB.');
-  if (input.docType === 'Word document' && !input.attachment) throw new AppError('Please choose a Word (.docx) file to seal.');
+  if (input.docType === 'Word document' && !input.attachment) throw new AppError('Please choose a Word (.docx) file to protect.');
 }
 
 /**
@@ -367,13 +367,13 @@ export async function issueDocument(
               VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
         params: [
           row.id, row.version, canonical, JSON.stringify(row), row.sha256, row.signature, row.sig_alg,
-          row.signer_key_id, row.signer_fp, row.hmac, opts.note ?? (row.version === 1 ? 'Original sealed document' : 'Official update'), nowIso(),
+          row.signer_key_id, row.signer_fp, row.hmac, opts.note ?? (row.version === 1 ? 'Original protected document' : 'Official update'), nowIso(),
         ],
       },
     ], true);
     if (!opts.silent) {
       await logEvent(row.id, row.version === 1 ? 'create' : 'amend',
-        `${issuer.name} ${row.version === 1 ? 'sealed' : 'updated'} version ${row.version} for ${recipient.name}${row.mode === 'confidential' ? ' (private)' : ''}`,
+        `${issuer.name} ${row.version === 1 ? 'protected' : 'updated'} version ${row.version} for ${recipient.name}${row.mode === 'confidential' ? ' (private)' : ''}`,
         { sha256: row.sha256 });
     }
   }
@@ -520,8 +520,8 @@ export async function verifyDocument(id: string) {
   if (!sig.keyFound) reasons.push(`Signer key ${row.signer_key_id} is not registered in the Key Vault.`);
   else if (!sig.valid) reasons.push(`The digital signature does not verify under ${sig.signerName}'s registered public key.`);
   if (sig.keyFound && !sig.fingerprintMatch) reasons.push('Signer fingerprint does not match the registered key (key substitution).');
-  if (!hmacMatch) reasons.push('HMAC-SHA256 stamp mismatch — the record was changed outside VeriSeal.');
-  if (!wordOk) reasons.push('The Word-file seal (paragraph fingerprints) is invalid.');
+  if (!hmacMatch) reasons.push('HMAC-SHA256 stamp mismatch — the record was changed outside VeriTrust.');
+  if (!wordOk) reasons.push('The Word-file protection (paragraph fingerprints) is invalid.');
 
   return {
     docId: id,
@@ -632,7 +632,7 @@ export async function buildWordFile(id: string, version: number | null, user: Se
     ? await sealUploadedDocx(Buffer.from(body.attachment!.b64, 'base64'), seal)
     : await buildFormDocx(formFieldsOf(row, body), seal);
   const safe = row.title.replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-').slice(0, 60) || 'document';
-  return { bytes, filename: `${safe}_${row.id}_v${row.version}_sealed.docx`, mime: DOCX_MIME };
+  return { bytes, filename: `${safe}_${row.id}_v${row.version}_protected.docx`, mime: DOCX_MIME };
 }
 
 /* ------------------------------------------------------------------ */
@@ -743,7 +743,7 @@ export async function restoreSnapshot(id: string, version: number, me: SessionUs
   const check = await verifySnapshotRow(s);
   if (!check.valid) throw new AppError(`Refusing to restore version ${version}: the backup itself fails verification.`, 409);
   await writeRow({ ...(JSON.parse(s.row_json) as DocRow), updated_at: nowIso() }, false);
-  await logEvent(id, 'restore', `${me.name} restored version ${version} after re-checking its seal`, { sha256: s.sha256 });
+  await logEvent(id, 'restore', `${me.name} restored version ${version} after re-checking its protection`, { sha256: s.sha256 });
   return { restoredVersion: version, snapshotCheck: check, verification: await verifyDocument(id) };
 }
 

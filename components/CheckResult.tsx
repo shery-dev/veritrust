@@ -10,7 +10,7 @@ const LOOK = {
   GENUINE: { box: 'border-emerald-200 bg-emerald-50', icon: ShieldCheck, iconBg: 'bg-emerald-600', title: 'This file is genuine', text: 'text-emerald-900', badge: 'bg-emerald-100 text-emerald-700', label: 'VERIFIED' },
   TAMPERED: { box: 'border-rose-300 bg-rose-50 shake', icon: ShieldAlert, iconBg: 'bg-rose-600', title: 'This file was changed', text: 'text-rose-900', badge: 'bg-rose-100 text-rose-700', label: 'TAMPERED' },
   OUTDATED: { box: 'border-amber-300 bg-amber-50', icon: Clock, iconBg: 'bg-amber-500', title: 'Genuine, but an older version', text: 'text-amber-900', badge: 'bg-amber-100 text-amber-800', label: 'OUTDATED' },
-  UNSEALED: { box: 'border-slate-300 bg-slate-50', icon: FileQuestion, iconBg: 'bg-slate-500', title: 'No VeriSeal seal found', text: 'text-slate-900', badge: 'bg-slate-200 text-slate-700', label: 'NOT SEALED' },
+  UNPROTECTED: { box: 'border-slate-300 bg-slate-50', icon: FileQuestion, iconBg: 'bg-slate-500', title: 'No VeriTrust protection found', text: 'text-slate-900', badge: 'bg-slate-200 text-slate-700', label: 'UNPROTECTED' },
   UNKNOWN: { box: 'border-slate-300 bg-slate-50', icon: FileQuestion, iconBg: 'bg-slate-500', title: 'Document not found', text: 'text-slate-900', badge: 'bg-slate-200 text-slate-700', label: 'UNKNOWN' },
 } as const;
 
@@ -31,11 +31,11 @@ export default function CheckResult({ r }: { r: CheckResultData }) {
             </div>
             <p className={`mt-1 ${look.text} opacity-90`}>
               {!full && 'message' in r ? r.message : null}
-              {full && r.status === 'GENUINE' && <>Every word matches what <b>{full.signer.name}</b> sealed. Nobody has changed this file.</>}
+              {full && r.status === 'GENUINE' && <>Every word matches what <b>{full.signer.name}</b> protected. Nobody has changed this file.</>}
               {full && r.status === 'OUTDATED' && <>This file matches version {full.version} exactly, but <b>{full.signer.name}</b> has since issued version {full.latestVersion}. Ask for the latest file.</>}
               {full && r.status === 'TAMPERED' && (full.changes.length
-                ? <>Someone edited this file after <b>{full.signer.name}</b> sealed it. {full.changes.length} change{full.changes.length > 1 ? 's' : ''} found:</>
-                : <>The file no longer matches {full.signer.name}&apos;s seal.</>)}
+                ? <>Someone edited this file after <b>{full.signer.name}</b> protected it. {full.changes.length} change{full.changes.length > 1 ? 's' : ''} found:</>
+                : <>The file no longer matches {full.signer.name}&apos;s digital protection.</>)}
             </p>
           </div>
         </div>
@@ -59,7 +59,7 @@ export default function CheckResult({ r }: { r: CheckResultData }) {
                 <div className="mt-3 grid gap-2 sm:grid-cols-2">
                   {c.kind !== 'added' && (
                     <div className="rounded-lg bg-emerald-50 p-3">
-                      <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-700">Original (sealed)</div>
+                      <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-700">Original (protected)</div>
                       <div className="mt-1 whitespace-pre-wrap text-sm text-slate-800">{c.before ?? <span className="italic text-slate-400">hidden — private document</span>}</div>
                     </div>
                   )}
@@ -91,7 +91,7 @@ export default function CheckResult({ r }: { r: CheckResultData }) {
               <Row k="Type" v={full.document.type} />
               <Row k="From" v={full.document.issuer} />
               <Row k="To" v={full.document.recipient} />
-              <Row k="Sealed on" v={fmtDate(full.document.issuedAt)} />
+              <Row k="Protected on" v={fmtDate(full.document.issuedAt)} />
               <Row k="Version" v={`${full.version} of ${full.latestVersion}`} />
               <Row k="Document ID" v={full.docId} mono />
             </dl>
@@ -105,20 +105,20 @@ export default function CheckResult({ r }: { r: CheckResultData }) {
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <h3 className="font-bold text-slate-900">Checks performed</h3>
             <div className="mt-2">
-              <CheckRow ok={full.checks.sealFound} label={full.checks.sealFound ? 'VeriSeal seal found in the file' : 'Hidden seal data missing (found the ID in the visible seal)'} />
+              <CheckRow ok={full.checks.sealFound} label={full.checks.sealFound ? 'VeriTrust protection data found in the file' : 'Hidden protection data missing (found the ID in the visible mark)'} />
               <CheckRow ok={full.checks.signatureValid} label={full.checks.signatureValid ? `${full.signer.name}'s digital signature matches the file` : `${full.signer.name}'s digital signature does NOT match this file`} detail={full.signer.sigAlg} />
               <CheckRow ok={full.checks.paragraphsUnchanged === full.checks.paragraphsSigned && full.paragraphsInFile === full.checks.paragraphsSigned}
-                label={`${full.checks.paragraphsUnchanged} of ${full.checks.paragraphsSigned} sealed paragraphs unchanged`} detail={`${full.paragraphsInFile} paragraphs in the uploaded file`} />
-              <CheckRow ok={full.checks.recordIntact} label="VeriSeal's saved copy of this version is intact" />
+                label={`${full.checks.paragraphsUnchanged} of ${full.checks.paragraphsSigned} protected paragraphs unchanged`} detail={`${full.paragraphsInFile} paragraphs in the uploaded file`} />
+              <CheckRow ok={full.checks.recordIntact} label="VeriTrust's saved copy of this version is intact" />
             </div>
             <Technical>
               <p className="text-xs text-slate-500">
                 Each paragraph of the file is fingerprinted with HMAC-SHA256 (server key + per-document salt). The issuer&apos;s
-                {' '}{full.signer.sigAlg} signature covers the ordered list of fingerprints. VeriSeal recomputed the fingerprints from your file,
+                {' '}{full.signer.sigAlg} signature covers the ordered list of fingerprints. VeriTrust recomputed the fingerprints from your file,
                 verified the signature against the issuer&apos;s registered public key, and used a longest-common-subsequence diff to locate changes.
               </p>
               <p className="text-xs text-slate-500">Signer key fingerprint: <span className="font-mono">{full.signer.fingerprint}</span></p>
-              {full.checks.sealIdMatch === false && <p className="text-xs text-rose-600">The Seal ID inside the file does not match this version.</p>}
+              {full.checks.sealIdMatch === false && <p className="text-xs text-rose-600">The Protection ID inside the file does not match this version.</p>}
             </Technical>
           </div>
         </div>

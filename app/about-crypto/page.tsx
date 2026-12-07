@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { ArrowRight, EyeOff, Fingerprint, Hash, RotateCcw } from 'lucide-react';
 
-export const metadata = { title: 'How VeriSeal works' };
+export const metadata = { title: 'How VeriTrust works' };
 
 const pillars = [
   {
@@ -12,32 +12,32 @@ const pillars = [
   },
   {
     icon: Hash, color: 'bg-sky-100 text-sky-700', goal: 'Integrity', question: 'Has anything been changed?',
-    plain: 'VeriSeal turns the whole document into a short "fingerprint". Change even one letter and the fingerprint is completely different. A secret server stamp catches edits made outside VeriSeal.',
+    plain: 'VeriTrust turns the whole document into a short "fingerprint". Change even one letter and the fingerprint is completely different. A secret server stamp catches edits made outside VeriTrust.',
     analogy: 'Like a tamper-evident sticker on a medicine bottle.',
     tech: ['SHA-256 hash of the document', 'HMAC-SHA256 stamp with a server secret', 'Week 6'],
   },
   {
     icon: Fingerprint, color: 'bg-emerald-100 text-emerald-700', goal: 'Authenticity', question: 'Who really sent it?',
-    plain: 'The sender seals the fingerprint with their private key. Anyone can check the seal with their public key, but nobody else can make it. So the sender can’t deny sending it either.',
+    plain: 'The sender signs the fingerprint with their private key. Anyone can check the signature with their public key, but nobody else can make it. So the sender can’t deny sending it either.',
     analogy: 'Like a handwritten signature that is impossible to forge.',
     tech: ['ECDSA on NIST P-256, or RSA-PSS on RSA-2048', 'Public keys trusted by their registered fingerprint (no certificates)', 'Weeks 12, 13'],
   },
   {
     icon: RotateCcw, color: 'bg-amber-100 text-amber-700', goal: 'Recovery', question: 'Can we get the original back?',
-    plain: 'Every official version is saved as a sealed backup that can’t be edited. If a document is tampered with, VeriSeal checks the backup’s seal and puts it back.',
+    plain: 'Every official version is saved as a protected backup that can’t be edited. If a document is tampered with, VeriTrust checks the backup’s protection and puts it back.',
     analogy: 'Like keeping signed photocopies in a locked filing cabinet.',
     tech: ['Append-only signed snapshots (v1, v2, …)', 'Database triggers block edits to backups', 'Backup is re-verified before restore'],
   },
 ];
 
 const attacks = [
-  ['Open the Word file and change the amount', 'That paragraph’s fingerprint no longer matches the signed list, so VeriSeal shows the original and the edited text'],
+  ['Open the Word file and change the amount', 'That paragraph’s fingerprint no longer matches the signed list, so VeriTrust shows the original and the edited text'],
   ['Add, delete or reorder paragraphs in Word', 'Each one is listed as added, removed or changed'],
-  ['Remove the visible seal or hidden properties', 'The file reads as unsealed, so it can’t pass as genuine'],
+  ['Remove the visible mark or hidden properties', 'The file reads as unprotected, so it can’t pass as genuine'],
   ['Hand over an old version that was later updated', 'Reported as an older version, with a link to the current one'],
-  ['Change the amount in the database', 'Fingerprint, seal and stamp all fail'],
-  ['Change it and recalculate the fingerprint', 'Seal still fails, because the hacker doesn’t have the sender’s private key'],
-  ['Change it and make a fake seal with their own key', 'The key doesn’t match the sender’s registered key'],
+  ['Change the amount in the database', 'Fingerprint, signature and stamp all fail'],
+  ['Change it and recalculate the fingerprint', 'Signature still fails, because the hacker doesn’t have the sender’s private key'],
+  ['Change it and make a fake signature with their own key', 'The key doesn’t match the sender’s registered key'],
   ['Scramble the locked (encrypted) data', 'Fingerprint fails, and the data refuses to unlock'],
   ['Someone else tries to unlock a private document', 'Their key doesn’t fit, so it stays locked'],
 ];
@@ -46,9 +46,9 @@ export default function AboutCrypto() {
   return (
     <div className="space-y-14">
       <section className="text-center">
-        <h1 className="text-4xl font-extrabold tracking-tight text-slate-900">How VeriSeal works</h1>
+        <h1 className="text-4xl font-extrabold tracking-tight text-slate-900">How VeriTrust works</h1>
         <p className="mx-auto mt-4 max-w-2xl text-lg text-slate-600">
-          Documents get forged and edited all the time. VeriSeal uses four security ideas together to answer four simple questions.
+          Documents get forged and edited all the time. VeriTrust uses four security ideas together to answer four simple questions.
         </p>
       </section>
 
@@ -72,14 +72,14 @@ export default function AboutCrypto() {
       </section>
 
       <section>
-        <h2 className="text-center text-2xl font-bold text-slate-900">What happens when you seal a document</h2>
+        <h2 className="text-center text-2xl font-bold text-slate-900">What happens when you protect a document</h2>
         <div className="mt-6 grid gap-3 md:grid-cols-5">
           {[
             ['📝', 'Write', 'Fill in the document'],
             ['🔒', 'Lock', 'Encrypt the details (private mode only)'],
             ['🧮', 'Fingerprint', 'Calculate the SHA-256 hash'],
-            ['✍️', 'Seal', 'Sign it with the sender’s private key'],
-            ['🗂️', 'Back up', 'Store version 1 as a sealed backup'],
+            ['✍️', 'Protect', 'Sign it with the sender’s private key'],
+            ['🗂️', 'Back up', 'Store version 1 as a protected backup'],
           ].map(([e, t, d], i) => (
             <div key={t} className="relative rounded-2xl border border-slate-200 bg-white p-5 text-center shadow-sm">
               <div className="text-3xl">{e}</div>
@@ -89,7 +89,7 @@ export default function AboutCrypto() {
           ))}
         </div>
         <p className="mt-4 text-center text-sm text-slate-500">
-          To check a document, VeriSeal repeats the fingerprint step on what&apos;s stored now and tests the seal with the sender&apos;s public key.
+          To check a document, VeriTrust repeats the fingerprint step on what&apos;s stored now and verifies the signature with the sender&apos;s public key.
         </p>
       </section>
 
@@ -106,9 +106,9 @@ export default function AboutCrypto() {
       </section>
 
       <section className="grid gap-4 md:grid-cols-3">
-        <Faq q="Why not just use the fingerprint?" a="Anyone who edits the document can also recalculate a fingerprint. The seal needs the sender's private key, which the hacker doesn't have." />
+        <Faq q="Why not just use the fingerprint?" a="Anyone who edits the document can also recalculate a fingerprint. Protecting it requires the sender's private key, which the hacker doesn't have." />
         <Faq q="Why lock with two keys?" a="Public-key locks are slow and can only hold small data. So a fast AES key scrambles the document, and the public key only locks that small AES key." />
-        <Faq q="No certificates?" a="Right — they're outside this course. Instead, each person's public key is registered with its fingerprint, and seals must match that exact key." />
+        <Faq q="No certificates?" a="Right — they're outside this course. Instead, each person's public key is registered with its fingerprint, and signatures must match that exact key." />
       </section>
 
       <div className="text-center">

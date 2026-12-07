@@ -1,8 +1,8 @@
 {
-  "name": "veriseal",
+  "name": "veritrust",
   "version": "1.0.0",
   "private": true,
-  "description": "VeriSeal - tamper-evident document signing, hybrid encryption, verification and signed-snapshot recovery portal",
+  "description": "VeriTrust - tamper-evident document protection, hybrid encryption, verification and signed-snapshot recovery portal",
   "scripts": {
     "dev": "next dev -p 3000",
     "build": "next build",

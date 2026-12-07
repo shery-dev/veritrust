@@ -11,7 +11,7 @@ export default function SignupPage() {
     <div className="mx-auto max-w-xl rounded-3xl border border-slate-200 bg-white p-8 shadow-sm">
       <span className="grid h-12 w-12 place-items-center rounded-2xl bg-emerald-600 text-white"><ShieldCheck className="h-6 w-6" /></span>
       <h1 className="mt-4 text-2xl font-bold text-slate-900">Create your account</h1>
-      <p className="mt-1 text-slate-500">You&apos;ll get your own digital key, so you can seal documents and receive private ones.</p>
+      <p className="mt-1 text-slate-500">You&apos;ll get your own digital key, so you can protect documents and receive private ones.</p>
       <div className="mt-6">
         <AccountForm onCreated={() => { announceAuthChange(); router.push('/'); router.refresh(); }} />
       </div>

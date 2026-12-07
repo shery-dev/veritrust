@@ -14,8 +14,10 @@
 import JSZip from 'jszip';
 
 const W_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
-const SEAL_TAG = 'veriseal-seal';
-export const SEAL_MARKER = 'VeriSeal digital seal';
+const SEAL_TAG = 'veritrust-mark';
+const LEGACY_SEAL_TAG = 'veriseal-seal';
+export const SEAL_MARKER = 'VeriTrust digital protection';
+const LEGACY_SEAL_MARKER = 'VeriSeal digital seal';
 export const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
 export interface SealInfo { docId: string; version: number; sealId: string; signerName: string; sigAlg: string; issuedAt: string; verifyUrl: string }
@@ -82,9 +84,10 @@ export function extractParagraphs(documentXml: string): ExtractedParagraph[] {
       const v = /w:val="([^"]*)"/.exec(attrs);
       if (v) sdtStack[sdtStack.length - 1].tag = unesc(v[1]);
     } else if (name === 'w:p') {
-      if (selfClose) out.push({ text: '', inSeal: sdtStack.some((s) => s.tag === SEAL_TAG) });
+      const inMark = sdtStack.some((s) => s.tag === SEAL_TAG || s.tag === LEGACY_SEAL_TAG);
+      if (selfClose) out.push({ text: '', inSeal: inMark });
       else if (close) {
-        if (buf !== null) out.push({ text: buf, inSeal: sdtStack.some((s) => s.tag === SEAL_TAG) });
+        if (buf !== null) out.push({ text: buf, inSeal: inMark });
         buf = null;
       } else buf = '';
     } else if (name === 'w:t') {
@@ -95,9 +98,12 @@ export function extractParagraphs(documentXml: string): ExtractedParagraph[] {
       buf += '\n';
     }
   }
-  // Fallback when an editor dropped the content control: everything from the marker paragraph onwards is the seal.
+  // Fallback when an editor dropped the content control: everything from the marker paragraph onwards is the protection block.
   if (!out.some((p) => p.inSeal)) {
-    const i = out.findIndex((p) => normalizeText(p.text).startsWith(SEAL_MARKER));
+    const i = out.findIndex((p) => {
+      const t = normalizeText(p.text);
+      return t.startsWith(SEAL_MARKER) || t.startsWith(LEGACY_SEAL_MARKER);
+    });
     if (i >= 0) for (let j = i; j < out.length; j++) out[j].inSeal = true;
   }
   return out;
@@ -174,8 +180,8 @@ ${rows.map(([label, value, vs]) => `<w:tr>${cell(2400, para(label, { bold: true,
 function sealBlock(seal: SealInfo) {
   const paras = [
     para(SEAL_MARKER, { bold: true, color: '047857', size: 22, borderTop: '10B981', before: 360, after: 60 }),
-    para(`Sealed by ${seal.signerName} on ${formatDateUTC(seal.issuedAt)} with ${seal.sigAlg}.`, { size: 18, color: '475569', after: 40 }),
-    para(`Document ID: ${seal.docId}   ·   Version ${seal.version}   ·   Seal ID: ${seal.sealId}`, { size: 18, color: '475569', after: 40 }),
+    para(`Protected by ${seal.signerName} on ${formatDateUTC(seal.issuedAt)} with ${seal.sigAlg}.`, { size: 18, color: '475569', after: 40 }),
+    para(`Document ID: ${seal.docId}   ·   Version ${seal.version}   ·   Protection ID: ${seal.sealId}`, { size: 18, color: '475569', after: 40 }),
     para(`Any change to this file will be detected. To check it, upload this file at ${seal.verifyUrl}`, { size: 18, color: '475569', italic: true, after: 0 }),
   ].join('');
   return `<w:sdt><w:sdtPr><w:alias w:val="${SEAL_MARKER}"/><w:tag w:val="${SEAL_TAG}"/><w:lock w:val="sdtContentLocked"/></w:sdtPr><w:sdtContent>${paras}</w:sdtContent></w:sdt>`;
@@ -265,7 +271,7 @@ function coreXml(title: string, creator: string) {
 
 const FMTID = '{D5CDD505-2E9C-101B-9397-08002B2CF9AE}';
 function sealProps(seal: SealInfo, startPid = 2) {
-  const entries: [string, string][] = [['VeriSeal.DocId', seal.docId], ['VeriSeal.Version', String(seal.version)], ['VeriSeal.SealId', seal.sealId]];
+  const entries: [string, string][] = [['VeriTrust.DocId', seal.docId], ['VeriTrust.Version', String(seal.version)], ['VeriTrust.ProtectionId', seal.sealId]];
   return entries.map(([n, v], i) => `<property fmtid="${FMTID}" pid="${startPid + i}" name="${n}"><vt:lpwstr>${esc(v)}</vt:lpwstr></property>`).join('');
 }
 const CUSTOM_HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/custom-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes">';
@@ -292,17 +298,20 @@ export function formParagraphs(f: FormFields): { content: string[]; labels: stri
   return { content, labels };
 }
 
-/** Remove any previous VeriSeal seal block from a document.xml string. */
+/** Remove any previous VeriTrust / VeriSeal protection block from a document.xml string. */
 function stripSealBlock(docXml: string): string {
   let out = docXml;
-  for (;;) {
-    const tagAt = out.indexOf(`w:val="${SEAL_TAG}"`);
-    if (tagAt < 0) return out;
-    const start = out.lastIndexOf('<w:sdt>', tagAt);
-    const end = out.indexOf('</w:sdt>', tagAt);
-    if (start < 0 || end < 0) return out;
-    out = out.slice(0, start) + out.slice(end + '</w:sdt>'.length);
+  for (const tag of [SEAL_TAG, LEGACY_SEAL_TAG]) {
+    for (;;) {
+      const tagAt = out.indexOf(`w:val="${tag}"`);
+      if (tagAt < 0) break;
+      const start = out.lastIndexOf('<w:sdt>', tagAt);
+      const end = out.indexOf('</w:sdt>', tagAt);
+      if (start < 0 || end < 0) break;
+      out = out.slice(0, start) + out.slice(end + '</w:sdt>'.length);
+    }
   }
+  return out;
 }
 
 /** The signed paragraphs of a user-uploaded Word file (ignoring any old seal). */
@@ -329,7 +338,7 @@ export async function sealUploadedDocx(bytes: Buffer, seal: SealInfo): Promise<B
   // Custom properties part
   const existing = await zip.file('docProps/custom.xml')?.async('string');
   if (existing) {
-    const cleaned = existing.replace(/<property\b[^>]*name="VeriSeal\.[^"]*"[^>]*>[\s\S]*?<\/property>/g, '');
+    const cleaned = existing.replace(/<property\b[^>]*name="(?:VeriTrust|VeriSeal)\.[^"]*"[^>]*>[\s\S]*?<\/property>/g, '');
     const pids = [...cleaned.matchAll(/pid="(\d+)"/g)].map((m) => Number(m[1]));
     const next = Math.max(1, ...pids) + 1;
     zip.file('docProps/custom.xml', cleaned.replace('</Properties>', `${sealProps(seal, next)}</Properties>`));
@@ -341,7 +350,7 @@ export async function sealUploadedDocx(bytes: Buffer, seal: SealInfo): Promise<B
     }
     const rels = (await zip.file('_rels/.rels')?.async('string')) ?? ROOT_RELS.replace(/<Relationship [^>]*custom-properties[^>]*\/>\n?/, '');
     if (!rels.includes('relationships/custom-properties')) {
-      zip.file('_rels/.rels', rels.replace('</Relationships>', '<Relationship Id="rIdVeriSeal" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/custom-properties" Target="docProps/custom.xml"/></Relationships>'));
+      zip.file('_rels/.rels', rels.replace('</Relationships>', '<Relationship Id="rIdVeriTrust" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/custom-properties" Target="docProps/custom.xml"/></Relationships>'));
     }
   }
   return zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
@@ -355,6 +364,6 @@ export async function buildPlainDocx(paragraphs: string[], title = 'Document'): 
   zip.file('word/_rels/document.xml.rels', DOC_RELS);
   zip.file('word/styles.xml', STYLES);
   zip.file('word/document.xml', documentXml(paragraphs.map((p, i) => para(p, i === 0 ? { bold: true, size: 32 } : {})).join('\n')));
-  zip.file('docProps/core.xml', coreXml(title, 'VeriSeal user'));
+  zip.file('docProps/core.xml', coreXml(title, 'VeriTrust user'));
   return zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
 }

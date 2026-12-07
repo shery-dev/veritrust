@@ -47,7 +47,7 @@ export default function AccountForm({ forSomeoneElse = false, onCreated }: { for
             </button>
           ))}
         </div>
-        <p className="mt-1.5 text-xs text-slate-400">A new keypair is generated for this account. It is used to seal documents and to open private documents.</p>
+        <p className="mt-1.5 text-xs text-slate-400">A new keypair is generated for this account. It is used to protect documents and to open private documents.</p>
       </div>
       {error && <p className="rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</p>}
       <button className={`${btn.primary} w-full py-3`} disabled={busy}>{busy ? <Spinner /> : <UserPlus className="h-4 w-4" />} {forSomeoneElse ? 'Create their account' : 'Create my account'}</button>

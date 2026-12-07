@@ -80,7 +80,7 @@ async function minimalDocx(lines) {
 }
 
 async function main() {
-  console.log(`VeriSeal self-test → ${BASE}\n`);
+  console.log(`VeriTrust self-test → ${BASE}\n`);
   const alice = new Client(), bob = new Client(), syed = new Client(), anon = new Client();
 
   console.log('Accounts');
@@ -113,7 +113,7 @@ async function main() {
   r = await anon.check(await editDocx(inv.bytes, (x) => x, { dropCustomProps: true }));
   ok(r.status !== 'GENUINE' || r.checks?.signatureValid, 'stripping hidden properties does not fake a pass', r.status);
   r = await anon.check(await minimalDocx(['Just some random Word file']));
-  ok(r.status === 'UNSEALED', 'random Word file → UNSEALED', r.status);
+  ok(r.status === 'UNPROTECTED', 'random Word file → UNPROTECTED', r.status);
 
   console.log('\nPrivate agreement (encrypted)');
   ok((await alice.download('VS-AGR-0007')).status === 200, 'sender (alice) can download it');
@@ -124,19 +124,19 @@ async function main() {
   const dSyed = (await syed.req('/api/documents/VS-AGR-0007/decrypt', { body: {} }));
   ok(dSyed.data.ok !== true, 'syed’s key does not fit');
 
-  console.log('\nSeal your own Word file');
+  console.log('\nProtect your own Word file');
   const own = await minimalDocx(['Service agreement', 'The fee is 200 per hour.', 'Signed in good faith.']);
-  const sealed = await alice.req('/api/documents', { body: { recipientId: 'bob', docType: 'Word document', title: 'My own file', mode: 'public', attachment: { name: 'mine.docx', mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', b64: own.toString('base64') } } });
-  ok(sealed.status === 200 && sealed.data.docId, 'uploaded Word file is sealed', sealed.data.docId ?? sealed.data.error);
-  const ownId = sealed.data.docId;
+  const protectedDoc = await alice.req('/api/documents', { body: { recipientId: 'bob', docType: 'Word document', title: 'My own file', mode: 'public', attachment: { name: 'mine.docx', mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', b64: own.toString('base64') } } });
+  ok(protectedDoc.status === 200 && protectedDoc.data.docId, 'uploaded Word file is protected', protectedDoc.data.docId ?? protectedDoc.data.error);
+  const ownId = protectedDoc.data.docId;
   const ownFile = await bob.download(ownId);
-  ok((await anon.check(ownFile.bytes)).status === 'GENUINE', 'its sealed copy checks GENUINE');
+  ok((await anon.check(ownFile.bytes)).status === 'GENUINE', 'its protected copy checks GENUINE');
   r = await anon.check(await editDocx(ownFile.bytes, (x) => x.replace('200 per hour', '20 per hour')));
   ok(r.status === 'TAMPERED' && r.changes?.[0]?.before?.includes('200 per hour'), 'edited copy → TAMPERED with original text', r.status);
 
   console.log('\nUpdates and old versions');
   const am = await alice.req('/api/documents/VS-INV-0142/amend', { body: { changes: { amount: '1600.00' }, note: 'Corrected amount' } });
-  ok(am.status === 200 && am.data.version === 2, 'alice re-seals the invoice as version 2');
+  ok(am.status === 200 && am.data.version === 2, 'alice re-protects the invoice as version 2');
   r = await anon.check(inv.bytes);
   ok(r.status === 'OUTDATED', 'the old v1 file now reports OUTDATED', r.status);
   ok((await bob.req('/api/documents/VS-INV-0142/amend', { body: { changes: { amount: '1.00' } } })).status === 403, 'bob cannot update alice’s document');
@@ -146,7 +146,7 @@ async function main() {
   let d = (await anon.req('/api/documents/VS-INV-0142')).data;
   ok(d.verification?.status === 'TAMPERED', 'direct database edit is detected', d.verification?.status);
   const fresh = await alice.download('VS-INV-0142');
-  ok((await anon.check(fresh.bytes)).status === 'GENUINE', 'downloads still come from the sealed backup');
+  ok((await anon.check(fresh.bytes)).status === 'GENUINE', 'downloads still come from the protected backup');
   ok((await bob.req('/api/documents/VS-INV-0142/restore', { body: { version: 2 } })).status === 403, 'bob cannot restore alice’s document');
   ok((await alice.req('/api/documents/VS-INV-0142/restore', { body: { version: 2 } })).status === 200, 'alice restores version 2');
   d = (await anon.req('/api/documents/VS-INV-0142')).data;

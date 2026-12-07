@@ -22,9 +22,9 @@ export default function Home() {
 /* ================================================================== */
 
 const FLOW = [
-  { icon: PenLine, color: 'bg-emerald-100 text-emerald-700', title: '1. Seal it', text: 'Create an invoice, certificate or agreement — or upload your own Word file. VeriSeal seals it with your digital key.' },
-  { icon: Download, color: 'bg-sky-100 text-sky-700', title: '2. Download & send', text: 'Download the sealed Word file and send it by email, WhatsApp, USB — however you like.' },
-  { icon: Upload, color: 'bg-amber-100 text-amber-700', title: '3. Upload to check', text: 'When a file comes back, upload it. VeriSeal tells you if it is genuine — or exactly what was changed.' },
+  { icon: PenLine, color: 'bg-emerald-100 text-emerald-700', title: '1. Protect it', text: 'Create an invoice, certificate or agreement — or upload your own Word file. VeriTrust protects it with your digital key.' },
+  { icon: Download, color: 'bg-sky-100 text-sky-700', title: '2. Download & send', text: 'Download the protected Word file and send it by email, WhatsApp, USB — however you like.' },
+  { icon: Upload, color: 'bg-amber-100 text-amber-700', title: '3. Upload to check', text: 'When a file comes back, upload it. VeriTrust tells you if it is genuine — or exactly what was changed.' },
 ];
 
 function Landing() {
@@ -38,8 +38,8 @@ function Landing() {
           Send Word documents that <span className="text-emerald-600">can&apos;t be secretly changed.</span>
         </h1>
         <p className="mx-auto mt-5 max-w-2xl text-lg text-slate-600">
-          VeriSeal puts a digital seal on your invoices, certificates and agreements. If anyone edits the file after you send it,
-          VeriSeal shows exactly what they changed — and what the original said.
+          VeriTrust adds digital protection to your invoices, certificates and agreements. If anyone edits the file after you send it,
+          VeriTrust shows exactly what they changed — and what the original said.
         </p>
         <div className="mt-8 flex flex-wrap justify-center gap-3">
           <Link href="/signup" className={btn.primary}>Create a free account <ArrowRight className="h-4 w-4" /></Link>
@@ -59,12 +59,12 @@ function Landing() {
 
       <section className="grid items-center gap-8 rounded-3xl border border-slate-200 bg-white p-8 shadow-sm md:grid-cols-2">
         <div>
-          <h2 className="text-2xl font-bold text-slate-900">Got a sealed file? Check it now.</h2>
-          <p className="mt-2 text-slate-600">No account needed. Upload a Word file that was sealed with VeriSeal and see instantly whether it is the real thing.</p>
+          <h2 className="text-2xl font-bold text-slate-900">Got a protected file? Check it now.</h2>
+          <p className="mt-2 text-slate-600">No account needed. Upload a Word file that was protected with VeriTrust and see instantly whether it is the real thing.</p>
           <Link href="/check" className={`${btn.primary} mt-5`}><FileSearch className="h-4 w-4" /> Check a file</Link>
         </div>
         <div className="space-y-3">
-          <MiniResult ok title="Invoice INV-2026-0142.docx" text="Genuine — matches Alice Carter's seal" />
+          <MiniResult ok title="Invoice INV-2026-0142.docx" text="Genuine — matches Alice Carter's protection" />
           <MiniResult title="Invoice INV-2026-0142 (edited).docx" text="Changed: Amount USD 1,500.00 → USD 9,500.00" />
         </div>
       </section>
@@ -106,7 +106,7 @@ function Dashboard() {
         </div>
         <div className="flex gap-2">
           <Link href="/check" className={btn.ghost}><FileSearch className="h-4 w-4" /> Check a file</Link>
-          <Link href="/create" className={btn.primary}><FilePlus2 className="h-4 w-4" /> Seal a document</Link>
+          <Link href="/create" className={btn.primary}><FilePlus2 className="h-4 w-4" /> Protect a document</Link>
         </div>
       </div>
 
@@ -131,8 +131,8 @@ function Dashboard() {
         {docs.length === 0 ? (
           <div className="p-10 text-center text-slate-500">
             <FileText className="mx-auto h-10 w-10 text-slate-300" />
-            <p className="mt-3">{tab === 'received' ? 'Nobody has sent you a document yet.' : 'You haven’t sealed any documents yet.'}</p>
-            {tab === 'sent' && <Link href="/create" className={`${btn.primary} mt-4`}><FilePlus2 className="h-4 w-4" /> Seal your first document</Link>}
+            <p className="mt-3">{tab === 'received' ? 'Nobody has sent you a document yet.' : 'You haven’t protected any documents yet.'}</p>
+            {tab === 'sent' && <Link href="/create" className={`${btn.primary} mt-4`}><FilePlus2 className="h-4 w-4" /> Protect your first document</Link>}
           </div>
         ) : (
           <ul className="divide-y divide-slate-100">
@@ -150,7 +150,7 @@ function Dashboard() {
                   {d.status === 'TAMPERED' && d.tamperedFields.length > 0 && <div className="mt-1 text-xs font-medium text-rose-600">Record changed in database: {d.tamperedFields.join(', ')}</div>}
                 </Link>
                 <StatusBadge status={d.status} />
-                <a href={`/api/documents/${d.id}/download`} className={`${btn.ghost} py-2`} title="Download sealed Word file"><Download className="h-4 w-4" /> Word</a>
+                <a href={`/api/documents/${d.id}/download`} className={`${btn.ghost} py-2`} title="Download protected Word file"><Download className="h-4 w-4" /> Word</a>
               </li>
             ))}
           </ul>

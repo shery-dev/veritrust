@@ -4,7 +4,7 @@ import { Pill } from './ui';
 
 type Tone = 'slate' | 'emerald' | 'sky' | 'violet' | 'amber' | 'rose';
 const map: Record<string, { tone: Tone; icon: React.ElementType; label: string }> = {
-  create: { tone: 'emerald', icon: FilePlus2, label: 'Sealed' },
+  create: { tone: 'emerald', icon: FilePlus2, label: 'Protected' },
   amend: { tone: 'sky', icon: History, label: 'Updated' },
   check: { tone: 'amber', icon: FileSearch, label: 'File check' },
   restore: { tone: 'emerald', icon: RotateCcw, label: 'Restored' },

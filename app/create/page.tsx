@@ -26,8 +26,8 @@ export default function CreatePage() {
     return (
       <div className="mx-auto max-w-md rounded-3xl border border-slate-200 bg-white p-8 text-center shadow-sm">
         <LogIn className="mx-auto h-10 w-10 text-slate-400" />
-        <h1 className="mt-3 text-xl font-bold text-slate-900">Log in to seal documents</h1>
-        <p className="mt-1 text-slate-500">Documents are sealed with your own digital key, so you need an account.</p>
+        <h1 className="mt-3 text-xl font-bold text-slate-900">Log in to protect documents</h1>
+        <p className="mt-1 text-slate-500">Documents are protected with your own digital key, so you need an account.</p>
         <div className="mt-5 flex justify-center gap-2"><Link href="/login" className={btn.primary}>Log in</Link><Link href="/signup" className={btn.ghost}>Sign up</Link></div>
       </div>
     );
@@ -94,19 +94,19 @@ function CreateForm({ myId, myName }: { myId: string; myName: string }) {
       <div className="pop mx-auto max-w-2xl rounded-3xl border border-emerald-200 bg-white p-8 shadow-sm">
         <div className="text-center">
           <span className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-emerald-100 text-emerald-600"><CheckCircle2 className="h-9 w-9" /></span>
-          <h1 className="mt-4 text-2xl font-bold text-slate-900">Sealed and sent to {recipient?.name}</h1>
+          <h1 className="mt-4 text-2xl font-bold text-slate-900">Protected and sent to {recipient?.name}</h1>
           <p className="mt-2 text-slate-600">
-            It&apos;s in {recipient?.name}&apos;s VeriSeal inbox{priv ? ' (encrypted — only you two can open it)' : ''}. Download the sealed Word file to send it any way you like.
+            It&apos;s in {recipient?.name}&apos;s VeriTrust inbox{priv ? ' (encrypted — only you two can open it)' : ''}. Download the protected Word file to send it any way you like.
           </p>
         </div>
         <a href={`/api/documents/${result.docId}/download`} className={`${btn.primary} mt-6 w-full py-4 text-base`}>
-          <Download className="h-5 w-5" /> Download sealed Word file (.docx)
+          <Download className="h-5 w-5" /> Download protected Word file (.docx)
         </a>
         <div className="mt-6 rounded-2xl bg-slate-50 p-5">
           <h2 className="font-semibold text-slate-900">What to do next</h2>
           <ol className="mt-3 space-y-2 text-sm text-slate-600">
             <li className="flex gap-2"><Mail className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" /> Send the .docx file to {recipient?.name} by email, chat or USB.</li>
-            <li className="flex gap-2"><FileText className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" /> They can open it in Word normally. If anyone edits it, the seal breaks.</li>
+            <li className="flex gap-2"><FileText className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" /> They can open it in Word normally. If anyone edits it, the protection breaks.</li>
             <li className="flex gap-2"><FileUp className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" /> When a copy comes back, upload it on <Link href="/check" className="font-medium text-emerald-700 hover:underline">Check a file</Link> to see if it was changed.</li>
           </ol>
         </div>
@@ -115,7 +115,7 @@ function CreateForm({ myId, myName }: { myId: string; myName: string }) {
         </div>
         <div className="mt-6 flex flex-wrap justify-center gap-3">
           <Link href={`/verify/${result.docId}`} className={btn.ghost}>Open document page <ArrowRight className="h-4 w-4" /></Link>
-          <button className={btn.ghost} onClick={() => { setResult(null); setWord(null); setWordTitle(''); }}>Seal another</button>
+          <button className={btn.ghost} onClick={() => { setResult(null); setWord(null); setWordTitle(''); }}>Protect another</button>
         </div>
       </div>
     );
@@ -125,8 +125,8 @@ function CreateForm({ myId, myName }: { myId: string; myName: string }) {
   return (
     <div className="space-y-8">
       <div>
-        <h1 className="text-3xl font-bold text-slate-900">Seal a document</h1>
-        <p className="mt-2 text-slate-600">It will be sealed with <b>{myName}</b>&apos;s digital key and delivered to the recipient. You&apos;ll get a sealed Word file to download.</p>
+        <h1 className="text-3xl font-bold text-slate-900">Protect a document</h1>
+        <p className="mt-2 text-slate-600">It will be protected with <b>{myName}</b>&apos;s digital key and delivered to the recipient. You&apos;ll get a protected Word file to download.</p>
       </div>
 
       <div className="grid gap-8 lg:grid-cols-5">
@@ -134,7 +134,7 @@ function CreateForm({ myId, myName }: { myId: string; myName: string }) {
           <Section n={1} title="How do you want to create it?">
             <div className="grid gap-3 sm:grid-cols-2">
               <Choice active={source === 'form'} onClick={() => setSource('form')} icon={FileSignature} title="Fill in a form" text="Invoice, certificate or agreement — we create the Word file for you." />
-              <Choice active={source === 'word'} onClick={() => setSource('word')} icon={FileUp} title="Upload my own Word file" text="Seal any .docx you already have, exactly as it is." />
+              <Choice active={source === 'word'} onClick={() => setSource('word')} icon={FileUp} title="Upload my own Word file" text="Protect any .docx you already have, exactly as it is." />
             </div>
           </Section>
 
@@ -162,11 +162,11 @@ function CreateForm({ myId, myName }: { myId: string; myName: string }) {
             <Section n={2} title="Choose your Word file">
               <FileDrop value={word} onChange={setWord} />
               {word && (
-                <div className="mt-4"><Field label="Title (shown in VeriSeal)">
+                <div className="mt-4"><Field label="Title (shown in VeriTrust)">
                   <input className={input} value={wordTitle} placeholder={word.name.replace(/\.docx$/i, '')} onChange={(e) => setWordTitle(e.target.value)} />
                 </Field></div>
               )}
-              <p className="mt-3 text-xs text-slate-500">Your file is kept exactly as it is — VeriSeal only adds a small seal block at the end and hidden seal information.</p>
+              <p className="mt-3 text-xs text-slate-500">Your file is kept exactly as it is — VeriTrust only adds a small protection block at the end and hidden verification metadata.</p>
             </Section>
           )}
 
@@ -190,8 +190,8 @@ function CreateForm({ myId, myName }: { myId: string; myName: string }) {
               className={`flex w-full items-center gap-4 rounded-xl border-2 p-4 text-left transition ${priv ? 'border-violet-400 bg-violet-50' : 'border-slate-200 hover:border-slate-300'}`}>
               <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl ${priv ? 'bg-violet-600 text-white' : 'bg-slate-100 text-slate-500'}`}>{priv ? <Lock className="h-5 w-5" /> : <Unlock className="h-5 w-5" />}</span>
               <span className="flex-1">
-                <span className="block font-semibold text-slate-900">{priv ? `Private — stored encrypted, only you and ${recipient?.name ?? 'the recipient'} can open it` : 'Normal — anyone with the link can view it on VeriSeal'}</span>
-                <span className="block text-sm text-slate-500">{priv ? 'VeriSeal stores the content encrypted (AES-256). The Word file can only be downloaded by you two.' : 'Turn on for confidential documents.'}</span>
+                <span className="block font-semibold text-slate-900">{priv ? `Private — stored encrypted, only you and ${recipient?.name ?? 'the recipient'} can open it` : 'Normal — anyone with the link can view it on VeriTrust'}</span>
+                <span className="block text-sm text-slate-500">{priv ? 'VeriTrust stores the content encrypted (AES-256). The Word file can only be downloaded by you two.' : 'Turn on for confidential documents.'}</span>
               </span>
               <span className={`relative h-7 w-12 shrink-0 rounded-full transition ${priv ? 'bg-violet-600' : 'bg-slate-300'}`}>
                 <span className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow transition-all ${priv ? 'left-6' : 'left-1'}`} />
@@ -201,22 +201,22 @@ function CreateForm({ myId, myName }: { myId: string; myName: string }) {
 
           {error && <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div>}
           <button type="submit" disabled={submitting || !ready} className={`${btn.primary} w-full py-3.5 text-base`}>
-            {submitting ? <Spinner /> : <FileSignature className="h-5 w-5" />} Seal & send{recipient ? ` to ${recipient.name}` : ''}
+            {submitting ? <Spinner /> : <FileSignature className="h-5 w-5" />} Protect & send{recipient ? ` to ${recipient.name}` : ''}
           </button>
         </form>
 
         <aside className="lg:col-span-2">
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm lg:sticky lg:top-24">
-            <h2 className="font-bold text-slate-900">What VeriSeal will do</h2>
+            <h2 className="font-bold text-slate-900">What VeriTrust will do</h2>
             <p className="mt-1 text-sm text-slate-500">Real values, recalculated as you type.</p>
             {!preview ? <div className="py-8 text-center text-sm text-slate-400">{ready ? <Spinner /> : 'Fill in the form to see a preview.'}</div> : (
               <>
                 <ol className="mt-5 space-y-4">
-                  <Happen icon="📄" title="Fingerprint every paragraph" text={`The Word file's ${preview.wordSeal.paragraphs} paragraphs each get a unique fingerprint, so any edited, added or deleted line can be pinpointed.`} value={`Seal ID ${preview.wordSeal.sealId}`} />
+                  <Happen icon="📄" title="Fingerprint every paragraph" text={`The Word file's ${preview.wordSeal.paragraphs} paragraphs each get a unique fingerprint, so any edited, added or deleted line can be pinpointed.`} value={`Protection ID ${preview.wordSeal.sealId}`} />
                   {preview.encryption && <Happen icon="🔒" title="Encrypt the content" text={`Scramble it with a brand-new key, then lock that key for ${recipient?.name} and for you.`} value={`${preview.encryption.ciphertextBytes} bytes encrypted`} />}
                   <Happen icon="🧮" title="Take a fingerprint of the record" text="One short code for the whole document. Change one letter and it changes completely." value={shortHash(preview.sha256)} />
                   <Happen icon="✍️" title={`Sign with ${myName}'s key`} text="Only your private key can make this signature." value={`${preview.signature.slice(0, 20)}…`} />
-                  <Happen icon="🗂️" title="Save a sealed backup" text="Kept as version 1, which can never be edited." value="version 1" />
+                  <Happen icon="🗂️" title="Save a protected backup" text="Kept as version 1, which can never be edited." value="version 1" />
                 </ol>
                 <Technical label="Show the real cryptography">
                   <HashBox label="SHA-256 of the record" value={preview.sha256} />

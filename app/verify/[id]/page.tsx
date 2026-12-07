@@ -82,8 +82,8 @@ export default function DocumentPage() {
             </div>
             <p className={`mt-1 ${ok ? 'text-emerald-800' : 'text-rose-800'}`}>
               {ok
-                ? <>VeriSeal&apos;s copy matches what <b>{v.signature.signerName}</b> sealed (signature &amp; hash match).</>
-                : <>Someone changed this record directly in the database after <b>{v.signature.signerName}</b> sealed it.</>}
+                ? <>VeriTrust&apos;s copy matches what <b>{v.signature.signerName}</b> protected (signature &amp; hash match).</>
+                : <>Someone changed this record directly in the database after <b>{v.signature.signerName}</b> protected it.</>}
             </p>
             {!ok && changes.length > 0 && (
               <ul className="mt-3 space-y-1">
@@ -95,7 +95,7 @@ export default function DocumentPage() {
                 ))}
               </ul>
             )}
-            {!ok && <p className="mt-2 text-sm text-rose-700">Downloads still give the genuine file — they are always built from the sealed backup, never from the changed record.</p>}
+            {!ok && <p className="mt-2 text-sm text-rose-700">Downloads still give the genuine file — they are always built from the protected backup, never from the changed record.</p>}
           </div>
           {!ok && v.lastVerifiedSnapshot && p.canRestore && (
             <button onClick={() => setTab('history')} className={btn.primary}><RotateCcw className="h-4 w-4" /> Restore the original</button>
@@ -164,7 +164,7 @@ function Paper({ doc, v }: { doc: Detail['document']; v: Verification }) {
         </div>
       )}
       <div className="mt-6 flex items-center gap-2 border-t border-dashed border-slate-200 pt-4 text-xs text-slate-400">
-        <Fingerprint className="h-4 w-4" /> Sealed by {v.signature.signerName} · Seal ID {v.wordSeal.sealId}
+        <Fingerprint className="h-4 w-4" /> Protected by {v.signature.signerName} · Protection ID {v.wordSeal.sealId}
       </div>
     </div>
   );
@@ -175,11 +175,11 @@ function Checks({ detail }: { detail: Detail }) {
   const keyOk = v.signature.valid && v.signature.fingerprintMatch && v.signature.algorithmMatch;
   return (
     <div className="space-y-4">
-      <p className="text-sm text-slate-600">These checks are about VeriSeal&apos;s <b>stored record</b>. To check a Word file someone gave you, use <Link href="/check" className="font-medium text-emerald-700 hover:underline">Check a file</Link>.</p>
+      <p className="text-sm text-slate-600">These checks are about VeriTrust&apos;s <b>stored record</b>. To check a Word file someone gave you, use <Link href="/check" className="font-medium text-emerald-700 hover:underline">Check a file</Link>.</p>
       <BigCheck ok={v.hash.match} n={1} title={v.hash.match ? 'Contents are unchanged' : 'Contents have changed'} tech="SHA-256 hash"
-        text="We recalculated the document's fingerprint from the stored record and compared it with the one saved when it was sealed.">
+        text="We recalculated the document's fingerprint from the stored record and compared it with the one saved when it was protected.">
         <div className="grid gap-2 md:grid-cols-2">
-          <HashBox label="Saved when sealed" value={v.hash.stored} tone={v.hash.match ? 'ok' : 'bad'} />
+          <HashBox label="Saved when protected" value={v.hash.stored} tone={v.hash.match ? 'ok' : 'bad'} />
           <HashBox label="Calculated now" value={v.hash.recomputed} tone={v.hash.match ? 'ok' : 'bad'} />
         </div>
       </BigCheck>
@@ -188,16 +188,16 @@ function Checks({ detail }: { detail: Detail }) {
         <HashBox label="Registered key fingerprint" value={v.signature.registeredFingerprint} tone="ok" />
         <HashBox label="Signature (Base64)" value={v.signature.signatureB64} />
       </BigCheck>
-      <BigCheck ok={v.hmac.match} n={3} title={v.hmac.match ? 'Saved through VeriSeal' : 'Changed outside VeriSeal'} tech="HMAC-SHA256"
-        text="VeriSeal adds its own secret stamp to every record. A record edited directly in the database won't have a valid stamp.">
+      <BigCheck ok={v.hmac.match} n={3} title={v.hmac.match ? 'Saved through VeriTrust' : 'Changed outside VeriTrust'} tech="HMAC-SHA256"
+        text="VeriTrust adds its own secret stamp to every record. A record edited directly in the database won't have a valid stamp.">
         <div className="grid gap-2 md:grid-cols-2">
           <HashBox label="Stored stamp" value={v.hmac.stored} tone={v.hmac.match ? 'ok' : 'bad'} />
           <HashBox label="Calculated now" value={v.hmac.recomputed} tone={v.hmac.match ? 'ok' : 'bad'} />
         </div>
       </BigCheck>
-      <BigCheck ok={v.wordSeal.valid} n={4} title={v.wordSeal.valid ? 'Word-file seal is valid' : 'Word-file seal is broken'} tech="Signed paragraph fingerprints (HMAC-SHA256)"
-        text={`The Word file's ${v.wordSeal.paragraphs} paragraphs each have a fingerprint, signed by ${v.signature.signerName}. This is what lets VeriSeal pinpoint edits in a returned file.`}>
-        <p className="text-xs text-slate-500">Seal ID (first 16 hex digits of the SHA-256 of the signed fingerprint list): <span className="font-mono">{v.wordSeal.sealId}</span></p>
+      <BigCheck ok={v.wordSeal.valid} n={4} title={v.wordSeal.valid ? 'Word-file protection is valid' : 'Word-file protection is broken'} tech="Signed paragraph fingerprints (HMAC-SHA256)"
+        text={`The Word file's ${v.wordSeal.paragraphs} paragraphs each have a fingerprint, signed by ${v.signature.signerName}. This is what lets VeriTrust pinpoint edits in a returned file.`}>
+        <p className="text-xs text-slate-500">Protection ID (first 16 hex digits of the SHA-256 of the signed fingerprint list): <span className="font-mono">{v.wordSeal.sealId}</span></p>
       </BigCheck>
       {doc.encryption && <Unlocker detail={detail} />}
       <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -318,14 +318,14 @@ function Versions({ detail, onChanged }: { detail: Detail; onChanged: () => void
         if (doc.mode === 'public' || upd.content) changes.content = upd.content;
       }
       const r = await api<{ version: number }>(`/api/documents/${doc.id}/amend`, { body: { changes, note: upd.note } });
-      setMsg({ ok: true, text: `Re-sealed as version ${r.version}. Download the new Word file — older files will now show as "older version".` });
+      setMsg({ ok: true, text: `Re-protected as version ${r.version}. Download the new Word file — older files will now show as "older version".` });
       setShowUpdate(false); setNewFile(null); onChanged();
     } catch (e) { setMsg({ ok: false, text: (e as Error).message }); } finally { setBusy(null); }
   }
 
   return (
     <div className="space-y-4">
-      <p className="text-sm text-slate-600">Every official version is kept as a <b>sealed backup that can&apos;t be edited</b>. You can download the Word file of any version.</p>
+      <p className="text-sm text-slate-600">Every official version is kept as a <b>protected backup that can&apos;t be edited</b>. You can download the Word file of any version.</p>
       {msg && <div className={`pop rounded-xl border px-4 py-3 text-sm font-medium ${msg.ok ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-rose-200 bg-rose-50 text-rose-700'}`}>{msg.text}</div>}
 
       {detail.snapshots.map((s) => {
@@ -350,8 +350,8 @@ function Versions({ detail, onChanged }: { detail: Detail; onChanged: () => void
               <div className="pop mt-3 rounded-xl bg-slate-50 p-3">
                 <CheckRow ok={c.check.hashMatch} label="Backup contents unchanged" detail="SHA-256" />
                 <CheckRow ok={c.check.signatureValid && c.check.fingerprintMatch} label={`Signed by ${c.check.signerName}`} detail={c.check.sigAlg} />
-                <CheckRow ok={c.check.hmacMatch} label="VeriSeal stamp valid" detail="HMAC-SHA256" />
-                <CheckRow ok={c.check.wordSealOk} label="Word-file seal valid" detail="signed paragraph fingerprints" />
+                <CheckRow ok={c.check.hmacMatch} label="VeriTrust stamp valid" detail="HMAC-SHA256" />
+                <CheckRow ok={c.check.wordSealOk} label="Word-file protection valid" detail="signed paragraph fingerprints" />
               </div>
             )}
             <div className="mt-4 flex flex-wrap gap-2">
@@ -370,12 +370,12 @@ function Versions({ detail, onChanged }: { detail: Detail; onChanged: () => void
           <div className="flex items-center justify-between gap-3">
             <div>
               <h3 className="flex items-center gap-2 font-semibold text-slate-900"><FilePenLine className="h-4 w-4 text-slate-400" /> Make an official update</h3>
-              <p className="mt-0.5 text-sm text-slate-500">Need to change something legitimately? Re-seal it as a new version with your key.</p>
+              <p className="mt-0.5 text-sm text-slate-500">Need to change something legitimately? Re-protect it as a new version with your key.</p>
             </div>
             <button onClick={() => setShowUpdate((s) => !s)} className={btn.ghost}>{showUpdate ? 'Cancel' : 'Update'}</button>
           </div>
           {showUpdate && (v.status !== 'VERIFIED'
-            ? <p className="mt-4 text-sm text-rose-600">Restore a good version first — VeriSeal won&apos;t seal on top of tampered data.</p>
+            ? <p className="mt-4 text-sm text-rose-600">Restore a good version first — VeriTrust won&apos;t protect on top of tampered data.</p>
             : (
               <form onSubmit={submitUpdate} className="fadein mt-4 space-y-3">
                 <input className={input} value={upd.title} onChange={(e) => setUpd({ ...upd, title: e.target.value })} placeholder="Title" />
@@ -388,7 +388,7 @@ function Versions({ detail, onChanged }: { detail: Detail; onChanged: () => void
                   </>
                 )}
                 <input className={input} value={upd.note} onChange={(e) => setUpd({ ...upd, note: e.target.value })} placeholder="Reason for the update (e.g. corrected amount)" />
-                <button className={btn.primary} disabled={busy === 'upd'}>{busy === 'upd' ? <Spinner /> : <CheckCircle2 className="h-4 w-4" />} Re-seal as a new version</button>
+                <button className={btn.primary} disabled={busy === 'upd'}>{busy === 'upd' ? <Spinner /> : <CheckCircle2 className="h-4 w-4" />} Re-protect as a new version</button>
               </form>
             ))}
         </div>

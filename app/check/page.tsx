@@ -31,7 +31,7 @@ export default function CheckPage() {
         <span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-emerald-100 text-emerald-600"><FileSearch className="h-7 w-7" /></span>
         <h1 className="mt-4 text-3xl font-bold text-slate-900">Check a Word file</h1>
         <p className="mx-auto mt-2 max-w-xl text-slate-600">
-          Got a document back from someone? Upload the .docx file and VeriSeal will tell you if it&apos;s genuine — or exactly what was changed.
+          Got a document back from someone? Upload the .docx file and VeriTrust will tell you if it&apos;s genuine — or exactly what was changed.
         </p>
       </div>
 
@@ -40,7 +40,7 @@ export default function CheckPage() {
           <FileDrop value={file} onChange={check} maxBytes={10_000_000} title="Drop the Word file to check" hint="or click to choose a .docx file — nothing is changed or stored" />
           {busy && (
             <div className="absolute inset-0 grid place-items-center rounded-2xl bg-white/80 backdrop-blur-sm">
-              <div className="flex items-center gap-3 text-slate-700"><Spinner className="h-5 w-5" /> Checking every paragraph against the seal…</div>
+              <div className="flex items-center gap-3 text-slate-700"><Spinner className="h-5 w-5" /> Checking every paragraph against the protection record…</div>
             </div>
           )}
         </div>

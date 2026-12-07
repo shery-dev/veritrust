@@ -12,7 +12,7 @@ export default function Nav() {
 
   const links = [
     { href: '/', label: 'Home', icon: Home, show: true },
-    { href: '/create', label: 'Seal a document', icon: FilePlus2, show: !!me },
+    { href: '/create', label: 'Protect a document', icon: FilePlus2, show: !!me },
     { href: '/check', label: 'Check a file', icon: FileSearch, show: true },
     { href: '/people', label: 'People', icon: Users, show: !!me },
     { href: '/about-crypto', label: 'How it works', icon: BookOpen, show: true },
@@ -30,7 +30,7 @@ export default function Nav() {
       <div className="mx-auto flex max-w-6xl items-center gap-4 px-4 py-3 sm:px-6">
         <Link href="/" className="flex items-center gap-2">
           <span className="grid h-9 w-9 place-items-center rounded-xl bg-emerald-600 text-white"><ShieldCheck className="h-5 w-5" /></span>
-          <span className="text-lg font-bold tracking-tight text-slate-900">VeriSeal</span>
+          <span className="text-lg font-bold tracking-tight text-slate-900">VeriTrust</span>
         </Link>
         <nav className="ml-auto flex flex-wrap items-center gap-1">
           {links.map(({ href, label, icon: Icon }) => {

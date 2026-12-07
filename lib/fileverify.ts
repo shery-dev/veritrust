@@ -17,7 +17,7 @@ import { verifyPayload } from './crypto';
 import { AppError } from './errors';
 import type { SessionUser } from './auth';
 
-export type FileStatus = 'GENUINE' | 'TAMPERED' | 'OUTDATED' | 'UNSEALED' | 'UNKNOWN';
+export type FileStatus = 'GENUINE' | 'TAMPERED' | 'OUTDATED' | 'UNPROTECTED' | 'UNKNOWN';
 
 export interface FileChange {
   kind: 'changed' | 'added' | 'removed';
@@ -60,26 +60,27 @@ export async function verifyUploadedFile(bytes: Buffer, fileName: string, me: Se
   let doc;
   try { doc = await readDocx(bytes); } catch (e) { throw new AppError((e as Error).message); }
 
-  const sealFound = !!doc.props['VeriSeal.DocId'];
-  let docId: string | null = doc.props['VeriSeal.DocId'] ?? null;
-  let version = doc.props['VeriSeal.Version'] ? Number(doc.props['VeriSeal.Version']) : null;
-  const sealId = doc.props['VeriSeal.SealId'] ?? null;
+  const sealFound = !!(doc.props['VeriTrust.DocId'] ?? doc.props['VeriSeal.DocId']);
+  let docId: string | null = doc.props['VeriTrust.DocId'] ?? doc.props['VeriSeal.DocId'] ?? null;
+  const rawVersion = doc.props['VeriTrust.Version'] ?? doc.props['VeriSeal.Version'];
+  let version = rawVersion ? Number(rawVersion) : null;
+  const sealId = doc.props['VeriTrust.ProtectionId'] ?? doc.props['VeriSeal.SealId'] ?? null;
   if (!docId) {
-    // The hidden properties were stripped (e.g. "Save as" in another editor): look for the ID in the visible seal text.
+    // The hidden properties were stripped (e.g. "Save as" in another editor): look for the ID in the visible protection text.
     const hay = doc.sealText || doc.paragraphs.map((p) => p.text).join('\n');
-    docId = /\bVS-[A-Z0-9]{4,}(?:-[A-Z0-9]+)*\b/.exec(hay)?.[0] ?? null;
+    docId = /\b(?:VT|VS)-[A-Z0-9]{4,}(?:-[A-Z0-9]+)*\b/.exec(hay)?.[0] ?? null;
     const v = /Version\s+(\d+)/i.exec(doc.sealText);
     if (v) version = Number(v[1]);
   }
 
   const base = { fileName, paragraphsInFile: doc.content.length };
   if (!docId) {
-    return { ...base, status: 'UNSEALED' as FileStatus, message: 'This Word file has no VeriSeal seal, so it cannot be checked. Only files downloaded from VeriSeal carry a seal.' };
+    return { ...base, status: 'UNPROTECTED' as FileStatus, message: 'This Word file has no VeriTrust protection, so it cannot be checked. Only files downloaded from VeriTrust carry protection.' };
   }
 
   const snaps = await getSnapshots(docId);
   if (!snaps.length) {
-    return { ...base, status: 'UNKNOWN' as FileStatus, docId, message: `This file mentions document ${docId}, but no such document exists in this VeriSeal portal.` };
+    return { ...base, status: 'UNKNOWN' as FileStatus, docId, message: `This file mentions document ${docId}, but no such document exists in this VeriTrust portal.` };
   }
   const latestVersion = Math.max(...snaps.map((s) => s.version));
   const snap = snaps.find((s) => s.version === (version ?? latestVersion));
