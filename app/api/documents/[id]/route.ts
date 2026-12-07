@@ -1,6 +1,6 @@
-import { getDocumentDetail } from '@/lib/documents';
+import { deleteDocument, getDocumentDetail } from '@/lib/documents';
 import { currentUser } from '@/lib/auth';
-import { handle, type Ctx } from '@/lib/http';
+import { handle, requireUser, type Ctx } from '@/lib/http';
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
@@ -8,4 +8,10 @@ export const runtime = 'nodejs';
 export async function GET(_req: Request, { params }: Ctx<{ id: string }>) {
   const { id } = await params;
   return handle(async () => getDocumentDetail(decodeURIComponent(id), await currentUser()));
+}
+
+/** Permanently delete a document and all its snapshots/events to free database space (sender only). */
+export async function DELETE(_req: Request, { params }: Ctx<{ id: string }>) {
+  const { id } = await params;
+  return handle(async () => deleteDocument(decodeURIComponent(id), await requireUser()));
 }

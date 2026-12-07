@@ -10,7 +10,7 @@ import {
   KeyAlgorithm, KeyWrap, KeyWrapAlgorithm, randomId, safeEqualHex, sha256Hex, signatureAlgorithmFor, signPayload,
   unwrapKey, verifyPayload, wrapKey,
 } from './crypto';
-import { getDb, getHmacSecret, nowIso } from './db';
+import { getDb, getHmacSecret, nowIso, SNAPSHOTS_DELETE_TRIGGER_SQL } from './db';
 import { buildFormDocx, DOCX_MIME, formParagraphs, sealUploadedDocx, uploadedParagraphs, type FormFields, type SealInfo } from './docx';
 import { AppError } from './errors';
 import { hashPassword, type SessionUser } from './auth';
@@ -664,6 +664,7 @@ export function documentView(row: DocRow, me: SessionUser | null) {
       canDownload: row.mode === 'public' || isParty,
       canRestore: me?.id === row.issuer_id,
       canUpdate: me?.id === row.issuer_id,
+      canDelete: me?.id === row.issuer_id,
       canDecrypt: row.mode === 'confidential' && !!me,
     },
   };
@@ -767,6 +768,40 @@ export async function prepareUpdate(id: string, me: SessionUser, changes: { titl
     attachment: changes.attachment ?? body.attachment,
   };
   return { input, version: await nextVersion(id) };
+}
+
+/**
+ * Permanently delete one or more documents (and all their snapshots and events) to free database space.
+ * Only the sender (issuer) of each document may delete it.
+ */
+export async function deleteDocuments(ids: string[], me: SessionUser) {
+  const uniqueIds = [...new Set(ids.map((x) => x.trim()).filter(Boolean))];
+  if (uniqueIds.length === 0) throw new AppError('Please choose at least one document to delete.');
+  const db = await getDb();
+
+  for (const id of uniqueIds) {
+    const row = await getRow(id);
+    if (me.id !== row.issuer_id) {
+      const snap = await db.get<{ row_json: string }>('SELECT row_json FROM snapshots WHERE doc_id = ? ORDER BY version ASC LIMIT 1', [id]);
+      const issuer = snap ? (JSON.parse(snap.row_json) as DocRow).issuer_id : row.issuer_id;
+      if (me.id !== issuer) throw new AppError('Only the sender of a document can delete it.', 403);
+    }
+  }
+
+  const placeholders = uniqueIds.map(() => '?').join(',');
+  await db.batch([
+    { sql: 'DROP TRIGGER IF EXISTS snapshots_append_only_delete' },
+    { sql: `DELETE FROM snapshots WHERE doc_id IN (${placeholders})`, params: uniqueIds },
+    { sql: `DELETE FROM events WHERE doc_id IN (${placeholders})`, params: uniqueIds },
+    { sql: `DELETE FROM documents WHERE id IN (${placeholders})`, params: uniqueIds },
+    { sql: SNAPSHOTS_DELETE_TRIGGER_SQL },
+  ], true);
+
+  return { deleted: uniqueIds.length, ids: uniqueIds };
+}
+
+export async function deleteDocument(id: string, me: SessionUser) {
+  return deleteDocuments([id], me);
 }
 
 /* ------------------------------------------------------------------ */

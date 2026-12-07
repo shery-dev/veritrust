@@ -18,6 +18,9 @@ const DB_FILE = path.join(DATA_DIR, 'veriseal.db');
 const SECRET_FILE = path.join(DATA_DIR, 'hmac-secret.key');
 const SCHEMA_VERSION = 2;
 
+export const SNAPSHOTS_DELETE_TRIGGER_SQL = `CREATE TRIGGER IF NOT EXISTS snapshots_append_only_delete
+   BEFORE DELETE ON snapshots BEGIN SELECT RAISE(ABORT, 'snapshots are append-only'); END`;
+
 const SCHEMA_STATEMENTS = [
   `CREATE TABLE IF NOT EXISTS users (
     id             TEXT PRIMARY KEY,
@@ -107,8 +110,7 @@ const SCHEMA_STATEMENTS = [
   )`,
   `CREATE TRIGGER IF NOT EXISTS snapshots_append_only_update
    BEFORE UPDATE ON snapshots BEGIN SELECT RAISE(ABORT, 'snapshots are append-only'); END`,
-  `CREATE TRIGGER IF NOT EXISTS snapshots_append_only_delete
-   BEFORE DELETE ON snapshots BEGIN SELECT RAISE(ABORT, 'snapshots are append-only'); END`,
+  SNAPSHOTS_DELETE_TRIGGER_SQL,
   `CREATE TABLE IF NOT EXISTS events (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     doc_id      TEXT,

@@ -1,8 +1,8 @@
 'use client';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
-  ArrowRight, Download, FilePlus2, FileSearch, FileText, Inbox, Lock, PenLine, Send, ShieldAlert, ShieldCheck, Upload,
+  ArrowRight, Download, FilePlus2, FileSearch, FileText, Inbox, Lock, PenLine, Send, ShieldAlert, ShieldCheck, Trash2, Upload,
 } from 'lucide-react';
 import { api, btn, fmtAmount, fmtDate, Spinner, StatusBadge } from '@/components/ui';
 import EventKind from '@/components/EventKind';
@@ -91,11 +91,57 @@ function MiniResult({ ok, title, text }: { ok?: boolean; title: string; text: st
 function Dashboard() {
   const [state, setState] = useState<State | null>(null);
   const [tab, setTab] = useState<'received' | 'sent'>('received');
-  useEffect(() => { api<State>('/api/state').then((s) => { setState(s); if (s.stats && s.stats.received === 0) setTab('sent'); }).catch(() => {}); }, []);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [deleting, setDeleting] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async (pickInitialTab = false) => {
+    const s = await api<State>('/api/state');
+    setState(s);
+    if (pickInitialTab && s.stats && s.stats.received === 0) setTab('sent');
+  }, []);
+
+  useEffect(() => { load(true).catch(() => {}); }, [load]);
 
   if (!state || !state.me) return <div className="flex items-center gap-2 py-20 text-slate-500"><Spinner /> Loading your documents…</div>;
   const docs = state.documents.filter((d) => d.direction === tab);
   const s = state.stats!;
+
+  function toggleSelect(id: string) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function toggleAllSent() {
+    if (selected.size === docs.length) setSelected(new Set());
+    else setSelected(new Set(docs.map((d) => d.id)));
+  }
+
+  async function deleteOne(id: string, title: string) {
+    if (!confirm(`Permanently delete "${title}" (${id}) and all its versions from the database? This cannot be undone.`)) return;
+    setDeleting(id); setError(null);
+    try {
+      await api(`/api/documents/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      setSelected((prev) => { const next = new Set(prev); next.delete(id); return next; });
+      await load(false);
+    } catch (e) { setError((e as Error).message); } finally { setDeleting(null); }
+  }
+
+  async function deleteSelected() {
+    const ids = [...selected];
+    if (ids.length === 0) return;
+    if (!confirm(`Permanently delete ${ids.length} selected document${ids.length > 1 ? 's' : ''} and all their versions from the database? This cannot be undone.`)) return;
+    setDeleting('bulk'); setError(null);
+    try {
+      await api('/api/documents/delete', { body: { ids } });
+      setSelected(new Set());
+      await load(false);
+    } catch (e) { setError((e as Error).message); } finally { setDeleting(null); }
+  }
 
   return (
     <div className="space-y-8">
@@ -117,16 +163,31 @@ function Dashboard() {
         <Stat label="Tamper alerts" value={s.tampered} icon={ShieldAlert} tone={s.tampered ? 'bad' : undefined} />
       </div>
 
+      {error && <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div>}
+
       <section className="rounded-3xl border border-slate-200 bg-white shadow-sm">
         <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 p-4">
           {(['received', 'sent'] as const).map((t) => (
-            <button key={t} onClick={() => setTab(t)}
+            <button key={t} onClick={() => { setTab(t); setSelected(new Set()); }}
               className={`flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold ${tab === t ? 'bg-slate-900 text-white' : 'text-slate-500 hover:bg-slate-100'}`}>
               {t === 'received' ? <Inbox className="h-4 w-4" /> : <Send className="h-4 w-4" />}
               {t === 'received' ? 'Sent to me' : 'Sent by me'}
               <span className={`rounded-full px-2 text-xs ${tab === t ? 'bg-white/20' : 'bg-slate-100'}`}>{t === 'received' ? s.received : s.sent}</span>
             </button>
           ))}
+          {tab === 'sent' && docs.length > 0 && (
+            <div className="ml-auto flex flex-wrap items-center gap-2">
+              <button onClick={toggleAllSent} className="rounded-lg px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100">
+                {selected.size === docs.length ? 'Clear selection' : 'Select all'}
+              </button>
+              {selected.size > 0 && (
+                <button onClick={deleteSelected} disabled={!!deleting} className={`${btn.danger} py-1.5 text-xs`}>
+                  {deleting === 'bulk' ? <Spinner className="h-3.5 w-3.5" /> : <Trash2 className="h-3.5 w-3.5" />}
+                  Delete selected ({selected.size})
+                </button>
+              )}
+            </div>
+          )}
         </div>
         {docs.length === 0 ? (
           <div className="p-10 text-center text-slate-500">
@@ -138,6 +199,10 @@ function Dashboard() {
           <ul className="divide-y divide-slate-100">
             {docs.map((d) => (
               <li key={d.id} className="flex flex-wrap items-center gap-4 p-4 hover:bg-slate-50">
+                {tab === 'sent' && (
+                  <input type="checkbox" checked={selected.has(d.id)} onChange={() => toggleSelect(d.id)} aria-label={`Select ${d.title}`}
+                    className="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500" />
+                )}
                 <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl ${d.mode === 'confidential' ? 'bg-violet-100 text-violet-600' : 'bg-blue-50 text-blue-600'}`}>
                   {d.mode === 'confidential' ? <Lock className="h-5 w-5" /> : <FileText className="h-5 w-5" />}
                 </span>
@@ -151,6 +216,12 @@ function Dashboard() {
                 </Link>
                 <StatusBadge status={d.status} />
                 <a href={`/api/documents/${d.id}/download`} className={`${btn.ghost} py-2`} title="Download protected Word file"><Download className="h-4 w-4" /> Word</a>
+                {tab === 'sent' && (
+                  <button onClick={() => deleteOne(d.id, d.title)} disabled={!!deleting} title="Delete document to free database space"
+                    className="inline-flex items-center justify-center rounded-xl border border-rose-200 bg-white p-2 text-rose-600 hover:bg-rose-50 disabled:opacity-50">
+                    {deleting === d.id ? <Spinner className="h-4 w-4" /> : <Trash2 className="h-4 w-4" />}
+                  </button>
+                )}
               </li>
             ))}
           </ul>

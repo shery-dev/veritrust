@@ -1,10 +1,10 @@
 'use client';
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import {
   ArrowLeft, CheckCircle2, Download, FilePenLine, FileSearch, FileText, Fingerprint, History, KeyRound, ListChecks, Lock, RefreshCw,
-  RotateCcw, ScrollText, ShieldAlert, ShieldCheck, Unlock,
+  RotateCcw, ScrollText, ShieldAlert, ShieldCheck, Trash2, Unlock,
 } from 'lucide-react';
 import { api, btn, CheckRow, CopyButton, fmtAmount, fmtDate, HashBox, input, Pill, Spinner, StatusBadge, Technical } from '@/components/ui';
 import EventKind from '@/components/EventKind';
@@ -25,9 +25,11 @@ function friendly(column: string, value: string, currency: string | null) {
 
 export default function DocumentPage() {
   const { id } = useParams<{ id: string }>();
+  const router = useRouter();
   const [detail, setDetail] = useState<Detail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [tab, setTab] = useState<Tab>('checks');
 
   const load = useCallback(async (animate = false) => {
@@ -38,6 +40,17 @@ export default function DocumentPage() {
     } catch (e) { setError((e as Error).message); } finally { setChecking(false); }
   }, [id]);
   useEffect(() => { load(); }, [load]);
+
+  async function deleteDoc() {
+    if (!detail) return;
+    if (!confirm(`Permanently delete "${detail.document.title}" (${detail.document.id}) and all its versions from the database? This cannot be undone.`)) return;
+    setDeleting(true);
+    try {
+      await api(`/api/documents/${encodeURIComponent(detail.document.id)}`, { method: 'DELETE' });
+      router.push('/');
+      router.refresh();
+    } catch (e) { setError((e as Error).message); setDeleting(false); }
+  }
 
   if (error && !detail) {
     return (
@@ -66,6 +79,7 @@ export default function DocumentPage() {
           <button onClick={() => load(true)} disabled={checking} className={`${btn.ghost} py-2`}><RefreshCw className={`h-4 w-4 ${checking ? 'animate-spin' : ''}`} /> Check again</button>
           <Link href="/check" className={`${btn.ghost} py-2`}><FileSearch className="h-4 w-4" /> Check a returned file</Link>
           {p.canDownload && <a href={`/api/documents/${doc.id}/download`} className={`${btn.primary} py-2`}><Download className="h-4 w-4" /> Download Word file</a>}
+          {p.canDelete && <button onClick={deleteDoc} disabled={deleting} className="inline-flex items-center justify-center gap-2 rounded-xl border border-rose-200 bg-white px-4 py-2 text-sm font-medium text-rose-600 hover:bg-rose-50 disabled:opacity-50">{deleting ? <Spinner /> : <Trash2 className="h-4 w-4" />} Delete</button>}
         </div>
       </div>
 

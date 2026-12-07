@@ -40,9 +40,9 @@ const ok = (cond, label, extra = '') => { cond ? pass++ : fail++; console.log(`$
 
 class Client {
   cookie = '';
-  async req(url, { body, raw } = {}) {
+  async req(url, { body, raw, method } = {}) {
     const res = await fetch(BASE + url, {
-      method: body !== undefined ? 'POST' : 'GET',
+      method: method ?? (body !== undefined ? 'POST' : 'GET'),
       headers: { 'content-type': 'application/json', cookie: this.cookie },
       body: body !== undefined ? JSON.stringify(body) : undefined,
       redirect: 'manual',
@@ -151,6 +151,17 @@ async function main() {
   ok((await alice.req('/api/documents/VS-INV-0142/restore', { body: { version: 2 } })).status === 200, 'alice restores version 2');
   d = (await anon.req('/api/documents/VS-INV-0142')).data;
   ok(d.verification?.status === 'VERIFIED', 'record is VERIFIED again', d.verification?.status);
+
+  console.log('\nDelete extra files to free database space');
+  ok((await bob.req(`/api/documents/${ownId}`, { method: 'DELETE' })).status === 403, 'bob cannot delete alice’s document');
+  const delOne = await alice.req(`/api/documents/${ownId}`, { method: 'DELETE' });
+  ok(delOne.status === 200 && delOne.data.deleted === 1, 'alice deletes her extra document');
+  ok((await anon.req(`/api/documents/${ownId}`)).status === 404, 'deleted document is removed from DB');
+  const extra1 = (await alice.req('/api/documents', { body: { recipientId: 'bob', docType: 'Invoice', title: 'Extra 1', mode: 'public', content: 'Extra file 1' } })).data.docId;
+  const extra2 = (await alice.req('/api/documents', { body: { recipientId: 'bob', docType: 'Invoice', title: 'Extra 2', mode: 'public', content: 'Extra file 2' } })).data.docId;
+  const delBulk = await alice.req('/api/documents/delete', { body: { ids: [extra1, extra2] } });
+  ok(delBulk.status === 200 && delBulk.data.deleted === 2, 'alice bulk-deletes multiple extra documents');
+  ok((await anon.req(`/api/documents/${extra1}`)).status === 404 && (await anon.req(`/api/documents/${extra2}`)).status === 404, 'bulk-deleted documents are removed from DB');
 
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
