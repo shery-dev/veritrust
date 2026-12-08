@@ -10,11 +10,10 @@ import {
   KeyAlgorithm, KeyWrap, KeyWrapAlgorithm, randomId, safeEqualHex, sha256Hex, signatureAlgorithmFor, signPayload,
   unwrapKey, verifyPayload, wrapKey,
 } from './crypto';
-import { getDb, getHmacSecret, nowIso, SNAPSHOTS_DELETE_TRIGGER_SQL } from './db';
-import { buildFormDocx, DOCX_MIME, formParagraphs, sealUploadedDocx, uploadedParagraphs, type FormFields, type SealInfo } from './docx';
-import { AppError } from './errors';
-import { hashPassword, verifyPassword, type SessionUser } from './auth';
-import { sendOtpEmail, type OtpPurpose } from './email';
+import { getDb, getHmacSecret, nowIso, SNAPSHOTS_DELETE_TRIGGER_SQL } from '../lib/db';
+import { buildFormDocx, DOCX_MIME, formParagraphs, sealUploadedDocx, uploadedParagraphs, type FormFields, type SealInfo } from '../lib/docx';
+import { AppError } from '../lib/errors';
+import type { SessionUser } from '../lib/auth';
 import crypto from 'node:crypto';
 
 export { AppError };
@@ -97,8 +96,6 @@ const CRYPTO_COLUMNS = new Set<keyof DocRow>(['sha256', 'signature', 'sig_alg', 
 /* Users, accounts & Key Vault                                         */
 /* ------------------------------------------------------------------ */
 
-const COLORS = ['#10b981', '#0ea5e9', '#8b5cf6', '#f59e0b', '#ef4444', '#ec4899', '#14b8a6', '#6366f1'];
-
 export function publicUser(u: UserRow | SessionUser) {
   return { id: u.id, username: u.username, email: u.email ?? null, name: u.name, role: u.role, initials: u.initials, color: u.color };
 }
@@ -127,56 +124,6 @@ export async function activeKeyFor(userId: string): Promise<KeyRow> {
 }
 export async function keysOf(userId: string): Promise<KeyRow[]> {
   return (await getDb()).all<KeyRow>('SELECT * FROM keys WHERE user_id = ? ORDER BY created_at DESC', [userId]);
-}
-
-function normalizeEmail(raw: string | null | undefined, required: boolean): string | null {
-  const email = (raw ?? '').trim().toLowerCase();
-  if (!email) {
-    if (required) throw new AppError('Please enter a valid email address.');
-    return null;
-  }
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 120) {
-    throw new AppError('Please enter a valid email address.');
-  }
-  return email;
-}
-
-function validateUsernameAndName(usernameRaw: string, nameRaw: string) {
-  const username = (usernameRaw ?? '').trim().toLowerCase();
-  const name = (nameRaw ?? '').trim();
-  if (!/^[a-z0-9._-]{3,32}$/.test(username)) throw new AppError('Username must be 3–32 characters: letters, numbers, dot, dash or underscore.');
-  if (name.length < 2 || name.length > 60) throw new AppError('Please enter a full name (2–60 characters).');
-  return { username, name };
-}
-
-async function insertUserAccount(input: {
-  username: string; name: string; role?: string; email?: string | null; passwordHash: string;
-  keyAlgorithm?: KeyAlgorithm; createdBy?: string | null; createdAt?: string;
-}) {
-  const { username, name } = validateUsernameAndName(input.username, input.name);
-  const email = normalizeEmail(input.email, false);
-  if (await findUserByUsername(username)) throw new AppError(`The username "${username}" is already taken.`, 409);
-  if (email && (await findUserByEmail(email))) throw new AppError(`An account with "${email}" already exists.`, 409);
-  const initials = name.split(/\s+/).map((p) => p[0]).join('').slice(0, 2).toUpperCase();
-  const db = await getDb();
-  const count = (await db.get<{ n: number }>('SELECT COUNT(*) AS n FROM users'))?.n ?? 0;
-  const createdAt = input.createdAt ?? nowIso();
-  await db.run(
-    'INSERT INTO users (id,username,email,name,role,initials,color,password_hash,created_by,created_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
-    [username, username, email, name, (input.role ?? '').trim() || 'Member', initials, COLORS[count % COLORS.length], input.passwordHash, input.createdBy ?? null, createdAt],
-  );
-  await createKey(username, input.keyAlgorithm ?? 'ECC-P256', { createdAt, silent: true });
-  if (input.createdBy !== undefined) {
-    await logEvent(null, 'account', input.createdBy && input.createdBy !== username
-      ? `${(await getUser(input.createdBy)).name} created an account for ${name} (@${username})`
-      : `${name} (@${username}) signed up`);
-  }
-  return getUser(username);
-}
-
-export async function createAccount(input: { username: string; name: string; role?: string; email?: string | null; password: string; keyAlgorithm?: KeyAlgorithm; createdBy?: string | null; createdAt?: string }) {
-  if ((input.password ?? '').length < 6) throw new AppError('Password must be at least 6 characters.');
-  return insertUserAccount({ ...input, passwordHash: hashPassword(input.password) });
 }
 
 export async function createKey(userId: string, algorithm: KeyAlgorithm, opts: { createdAt?: string; silent?: boolean } = {}): Promise<KeyRow> {
@@ -250,11 +197,14 @@ export function canonicalFromRow(row: DocRow): string {
   });
 }
 
+/** The two locked copies of the AES key stored on a private document: one for the recipient, one for the sender. */
 function wrapsOf(row: DocRow): { recipient: KeyWrap; sender: KeyWrap | null } {
+  const wrap = (alg: string | null, key: string | null, eph: string | null, id: string | null, fp: string | null): KeyWrap =>
+    ({ keyWrap: alg as KeyWrapAlgorithm, wrappedKey: key ?? '', ephemeralPublicKey: eph, keyId: id ?? '', keyFingerprint: fp ?? '' });
   return {
-    recipient: { keyWrap: row.enc_key_wrap as KeyWrapAlgorithm, wrappedKey: row.enc_wrapped_key ?? '', ephemeralPublicKey: row.enc_ephemeral_pub, keyId: row.enc_recipient_key_id ?? '', keyFingerprint: row.enc_recipient_fp ?? '' },
+    recipient: wrap(row.enc_key_wrap, row.enc_wrapped_key, row.enc_ephemeral_pub, row.enc_recipient_key_id, row.enc_recipient_fp),
     sender: row.enc_sender_wrapped_key
-      ? { keyWrap: row.enc_sender_key_wrap as KeyWrapAlgorithm, wrappedKey: row.enc_sender_wrapped_key, ephemeralPublicKey: row.enc_sender_ephemeral_pub, keyId: row.enc_sender_key_id ?? '', keyFingerprint: row.enc_sender_fp ?? '' }
+      ? wrap(row.enc_sender_key_wrap, row.enc_sender_wrapped_key, row.enc_sender_ephemeral_pub, row.enc_sender_key_id, row.enc_sender_fp)
       : null,
   };
 }
@@ -510,6 +460,13 @@ function firstDiffByte(a: string, b: string): number | null {
   return null;
 }
 
+/** Backups (newest first) that still pass their own fingerprint + signature + stamp check. */
+async function verifiedSnapshots(id: string): Promise<{ all: SnapshotRow[]; valid: SnapshotRow[] }> {
+  const all = await getSnapshots(id);
+  const ok = await Promise.all(all.map(async (s) => (await verifySnapshotRow(s)).valid));
+  return { all, valid: all.filter((_, i) => ok[i]) };
+}
+
 export async function getSnapshots(id: string): Promise<SnapshotRow[]> {
   return (await getDb()).all<SnapshotRow>('SELECT * FROM snapshots WHERE doc_id = ? ORDER BY version DESC', [id]);
 }
@@ -524,9 +481,7 @@ export async function verifyDocument(id: string) {
   const hmacMatch = safeEqualHex(row.hmac, hmacRecomputed);
   const wordOk = await wordSealValid(row);
 
-  const snaps = await getSnapshots(id);
-  const snapChecks = await Promise.all(snaps.map(async (s) => ({ s, ok: (await verifySnapshotRow(s)).valid })));
-  const verifiedSnaps = snapChecks.filter((x) => x.ok).map((x) => x.s);
+  const { valid: verifiedSnaps } = await verifiedSnapshots(id);
   const reference = verifiedSnaps.find((s) => s.version === Number(row.version)) ?? verifiedSnaps[0];
   const tamperedFields: { column: string; label: string; expected: string; actual: string; kind: 'data' | 'crypto'; byteOffset: number | null }[] = [];
   if (reference) {
@@ -545,13 +500,14 @@ export async function verifyDocument(id: string) {
   }
 
   const ok = hashMatch && sig.valid && sig.fingerprintMatch && sig.algorithmMatch && hmacMatch && wordOk;
-  const reasons: string[] = [];
-  if (!hashMatch) reasons.push('Stored SHA-256 digest ≠ digest recomputed from the current record (integrity violation).');
-  if (!sig.keyFound) reasons.push(`Signer key ${row.signer_key_id} is not registered in the Key Vault.`);
-  else if (!sig.valid) reasons.push(`The digital signature does not verify under ${sig.signerName}'s registered public key.`);
-  if (sig.keyFound && !sig.fingerprintMatch) reasons.push('Signer fingerprint does not match the registered key (key substitution).');
-  if (!hmacMatch) reasons.push('HMAC-SHA256 stamp mismatch — the record was changed outside VeriTrust.');
-  if (!wordOk) reasons.push('The Word-file protection (paragraph fingerprints) is invalid.');
+  const reasons = ([
+    [!hashMatch, 'Stored SHA-256 digest ≠ digest recomputed from the current record (integrity violation).'],
+    [!sig.keyFound, `Signer key ${row.signer_key_id} is not registered in the Key Vault.`],
+    [sig.keyFound && !sig.valid, `The digital signature does not verify under ${sig.signerName}'s registered public key.`],
+    [sig.keyFound && !sig.fingerprintMatch, 'Signer fingerprint does not match the registered key (key substitution).'],
+    [!hmacMatch, 'HMAC-SHA256 stamp mismatch — the record was changed outside VeriTrust.'],
+    [!wordOk, 'The Word-file protection (paragraph fingerprints) is invalid.'],
+  ] as [boolean, string][]).filter(([bad]) => bad).map(([, msg]) => msg);
 
   return {
     docId: id,
@@ -582,8 +538,7 @@ export async function plainBodyOf(row: DocRow, user: { id: string } | null): Pro
     };
   }
   if (!user) throw new AppError('This is a private document. Please log in as the sender or the recipient.', 401);
-  const { aesKey } = await unwrapFor(row, user.id);
-  const pt = JSON.parse(aesGcmDecrypt(aesKey, row.enc_iv ?? '', row.enc_tag ?? '', row.enc_ciphertext ?? '', aadOf(row)).toString('utf8'));
+  const pt = openBox(row, (await unwrapFor(row, user.id)).aesKey);
   return {
     currency: pt.currency ?? null, amount: pt.amount ?? null, content: pt.content ?? null,
     attachment: pt.attachment ? { name: pt.attachment.name, mime: pt.attachment.mime, b64: pt.attachment.data } : null,
@@ -594,20 +549,20 @@ export async function plainBodyOf(row: DocRow, user: { id: string } | null): Pro
 async function unwrapFor(row: DocRow, userId: string) {
   const { recipient, sender } = wrapsOf(row);
   const mine = await keysOf(userId);
-  const candidates: { wrap: KeyWrap; key: KeyRow }[] = [];
-  for (const w of [recipient, sender]) {
-    if (!w) continue;
-    const k = mine.find((x) => x.id === w.keyId);
-    if (k) candidates.push({ wrap: w, key: k });
+  // Use the envelope addressed to one of my keys (recipient copy first, then sender copy).
+  for (const wrap of [recipient, sender]) {
+    const key = wrap && mine.find((x) => x.id === wrap.keyId);
+    if (wrap && key) return { aesKey: unwrapKey(wrap, key.private_pem, key.algorithm), key, wrap };
   }
-  if (candidates.length === 0) {
-    // Not addressed to this user: try their active key anyway, so the cryptography itself refuses.
-    const k = mine.find((x) => x.active) ?? mine[0];
-    if (!k) throw new DecryptionError('unwrap', 'You have no keys.');
-    return { aesKey: unwrapKey(recipient, k.private_pem, k.algorithm), key: k, wrap: recipient };
-  }
-  const c = candidates[0];
-  return { aesKey: unwrapKey(c.wrap, c.key.private_pem, c.key.algorithm), key: c.key, wrap: c.wrap };
+  // Not addressed to me: try my key anyway, so the cryptography itself refuses.
+  const key = mine.find((x) => x.active) ?? mine[0];
+  if (!key) throw new DecryptionError('unwrap', 'You have no keys.');
+  return { aesKey: unwrapKey(recipient, key.private_pem, key.algorithm), key, wrap: recipient };
+}
+
+/** Open the AES box with the unlocked key and read the JSON inside. */
+function openBox(row: DocRow, aesKey: Buffer) {
+  return JSON.parse(aesGcmDecrypt(aesKey, row.enc_iv ?? '', row.enc_tag ?? '', row.enc_ciphertext ?? '', aadOf(row)).toString('utf8'));
 }
 
 export async function decryptDocument(id: string, user: SessionUser) {
@@ -615,7 +570,7 @@ export async function decryptDocument(id: string, user: SessionUser) {
   if (row.mode !== 'confidential') throw new AppError('This document is not encrypted.');
   try {
     const { aesKey, key, wrap } = await unwrapFor(row, user.id);
-    const pt = JSON.parse(aesGcmDecrypt(aesKey, row.enc_iv ?? '', row.enc_tag ?? '', row.enc_ciphertext ?? '', aadOf(row)).toString('utf8'));
+    const pt = openBox(row, aesKey);
     await logEvent(id, 'decrypt', `${user.name} opened the private details with their key ${key.id}`);
     return {
       ok: true as const, key: { id: key.id, holder: user.name, algorithm: key.algorithm, fingerprint: key.fingerprint },
@@ -643,10 +598,8 @@ export async function decryptDocument(id: string, user: SessionUser) {
  * (never from the live row), so the download is genuine even if the database row was tampered with.
  */
 export async function buildWordFile(id: string, version: number | null, user: SessionUser | null, baseUrl: string) {
-  const snaps = await getSnapshots(id);
-  if (!snaps.length) throw new AppError(`Document "${id}" was not found.`, 404);
-  const checked = await Promise.all(snaps.map(async (s) => ({ s, ok: (await verifySnapshotRow(s)).valid })));
-  const valid = checked.filter((x) => x.ok).map((x) => x.s);
+  const { all, valid } = await verifiedSnapshots(id);
+  if (!all.length) throw new AppError(`Document "${id}" was not found.`, 404);
   const snap = version ? valid.find((s) => s.version === version) : valid[0];
   if (!snap) throw new AppError(version ? `Version ${version} is not available or failed verification.` : 'No intact signed version is available.', 409);
   const row = JSON.parse(snap.row_json) as DocRow;
@@ -713,19 +666,13 @@ export async function listSnapshots(id: string) {
 }
 
 export async function listEvents(docId?: string, forUser?: string) {
+  type Ev = { id: number; doc_id: string | null; kind: string; message: string; created_at: string };
   const db = await getDb();
-  let rows: unknown[];
-  if (docId) rows = await db.all('SELECT * FROM events WHERE doc_id = ? ORDER BY id DESC LIMIT 100', [docId]);
-  else if (forUser) {
-    rows = await db.all(
-      `SELECT e.* FROM events e LEFT JOIN documents d ON d.id = e.doc_id
-       WHERE d.issuer_id = ? OR d.recipient_id = ? ORDER BY e.id DESC LIMIT 15`,
-      [forUser, forUser],
-    );
-  } else rows = [];
-  return (rows as { id: number; doc_id: string | null; kind: string; message: string; detail: string | null; created_at: string }[]).map((e) => ({
-    id: e.id, docId: e.doc_id, kind: e.kind, message: e.message, createdAt: e.created_at,
-  }));
+  const rows = docId ? await db.all<Ev>('SELECT * FROM events WHERE doc_id = ? ORDER BY id DESC LIMIT 100', [docId])
+    : forUser ? await db.all<Ev>(`SELECT e.* FROM events e LEFT JOIN documents d ON d.id = e.doc_id
+        WHERE d.issuer_id = ? OR d.recipient_id = ? ORDER BY e.id DESC LIMIT 15`, [forUser, forUser])
+    : [];
+  return rows.map((e) => ({ id: e.id, docId: e.doc_id, kind: e.kind, message: e.message, createdAt: e.created_at }));
 }
 
 export async function getDocumentDetail(id: string, me: SessionUser | null) {
@@ -756,21 +703,28 @@ export async function listDocumentsFor(me: SessionUser) {
 /* ------------------------------------------------------------------ */
 
 export async function verifySnapshot(id: string, version: number) {
-  const s = await (await getDb()).get<SnapshotRow>('SELECT * FROM snapshots WHERE doc_id = ? AND version = ?', [id, version]);
-  if (!s) throw new AppError(`Version ${version} not found`, 404);
-  return { version, check: await verifySnapshotRow(s) };
+  return { version, check: await verifySnapshotRow(await getSnapshotVersion(id, version)) };
 }
 
-export async function restoreSnapshot(id: string, version: number, me: SessionUser) {
+/** Only the original sender may restore or delete. The sender is read from the signed v1 backup, so editing the live row can't fake it. */
+async function assertIssuer(id: string, me: SessionUser, action: string) {
   const live = await getRow(id);
-  const db = await getDb();
-  if (me.id !== live.issuer_id) {
-    const snap = await db.get<{ row_json: string }>('SELECT row_json FROM snapshots WHERE doc_id = ? ORDER BY version ASC LIMIT 1', [id]);
-    const issuer = snap ? (JSON.parse(snap.row_json) as DocRow).issuer_id : live.issuer_id;
-    if (me.id !== issuer) throw new AppError('Only the sender of this document can restore it.', 403);
-  }
-  const s = await db.get<SnapshotRow>('SELECT * FROM snapshots WHERE doc_id = ? AND version = ?', [id, version]);
+  if (me.id === live.issuer_id) return;
+  const v1 = await (await getDb()).get<{ row_json: string }>('SELECT row_json FROM snapshots WHERE doc_id = ? ORDER BY version ASC LIMIT 1', [id]);
+  const issuer = v1 ? (JSON.parse(v1.row_json) as DocRow).issuer_id : live.issuer_id;
+  if (me.id !== issuer) throw new AppError(action, 403);
+}
+
+async function getSnapshotVersion(id: string, version: number) {
+  const s = await (await getDb()).get<SnapshotRow>('SELECT * FROM snapshots WHERE doc_id = ? AND version = ?', [id, version]);
   if (!s) throw new AppError(`Version ${version} not found`, 404);
+  return s;
+}
+
+/** Restore: re-check the backup first, then write it back over the live record. */
+export async function restoreSnapshot(id: string, version: number, me: SessionUser) {
+  await assertIssuer(id, me, 'Only the sender of this document can restore it.');
+  const s = await getSnapshotVersion(id, version);
   const check = await verifySnapshotRow(s);
   if (!check.valid) throw new AppError(`Refusing to restore version ${version}: the backup itself fails verification.`, 409);
   await writeRow({ ...(JSON.parse(s.row_json) as DocRow), updated_at: nowIso() }, false);
@@ -800,7 +754,7 @@ export async function prepareUpdate(id: string, me: SessionUser, changes: { titl
   return { input, version: await nextVersion(id) };
 }
 
-function purgeDocStatements(docIds: string[]) {
+export function purgeDocStatements(docIds: string[]) {
   const placeholders = docIds.map(() => '?').join(',');
   return [
     { sql: 'DROP TRIGGER IF EXISTS snapshots_append_only_delete' },
@@ -818,174 +772,13 @@ function purgeDocStatements(docIds: string[]) {
 export async function deleteDocuments(ids: string[], me: SessionUser) {
   const uniqueIds = [...new Set(ids.map((x) => x.trim()).filter(Boolean))];
   if (uniqueIds.length === 0) throw new AppError('Please choose at least one document to delete.');
-  const db = await getDb();
-
-  for (const id of uniqueIds) {
-    const row = await getRow(id);
-    if (me.id !== row.issuer_id) {
-      const snap = await db.get<{ row_json: string }>('SELECT row_json FROM snapshots WHERE doc_id = ? ORDER BY version ASC LIMIT 1', [id]);
-      const issuer = snap ? (JSON.parse(snap.row_json) as DocRow).issuer_id : row.issuer_id;
-      if (me.id !== issuer) throw new AppError('Only the sender of a document can delete it.', 403);
-    }
-  }
-
-  await db.batch(purgeDocStatements(uniqueIds), true);
-
+  for (const id of uniqueIds) await assertIssuer(id, me, 'Only the sender of a document can delete it.');
+  await (await getDb()).batch(purgeDocStatements(uniqueIds), true);
   return { deleted: uniqueIds.length, ids: uniqueIds };
 }
 
 export async function deleteDocument(id: string, me: SessionUser) {
   return deleteDocuments([id], me);
-}
-
-/** Change the logged-in user's password (requires verifying their current password and revokes old sessions). */
-export async function changePassword(me: SessionUser, oldPassword: string, newPassword: string) {
-  const user = await getUser(me.id);
-  if (!verifyPassword(oldPassword ?? '', user.password_hash)) {
-    throw new AppError('Current password is incorrect.', 401);
-  }
-  if ((newPassword ?? '').length < 6) {
-    throw new AppError('New password must be at least 6 characters.');
-  }
-  if (newPassword === oldPassword) {
-    throw new AppError('New password must be different from your current password.');
-  }
-  const db = await getDb();
-  await db.batch([
-    { sql: 'UPDATE users SET password_hash = ? WHERE id = ?', params: [hashPassword(newPassword), user.id] },
-    { sql: 'DELETE FROM sessions WHERE user_id = ?', params: [user.id] },
-  ], true);
-  await logEvent(null, 'account', `${user.name} changed their password`);
-  return { ok: true };
-}
-
-/** Permanently delete the logged-in user's account, keys, sessions, and sent documents. */
-export async function deleteAccount(me: SessionUser, password: string) {
-  const user = await getUser(me.id);
-  if (!verifyPassword(password ?? '', user.password_hash)) {
-    throw new AppError('Current password is incorrect.', 401);
-  }
-  const db = await getDb();
-  const sentDocs = await db.all<{ id: string }>('SELECT id FROM documents WHERE issuer_id = ?', [user.id]);
-  const sentIds = sentDocs.map((d) => d.id);
-  await db.batch([
-    ...(sentIds.length > 0 ? purgeDocStatements(sentIds) : []),
-    ...(user.email ? [{ sql: 'DELETE FROM email_otps WHERE email = ?', params: [user.email.toLowerCase()] }] : []),
-    { sql: 'DELETE FROM sessions WHERE user_id = ?', params: [user.id] },
-    { sql: 'DELETE FROM keys WHERE user_id = ?', params: [user.id] },
-    { sql: 'DELETE FROM users WHERE id = ?', params: [user.id] },
-  ], true);
-  return { ok: true, deletedDocuments: sentIds.length };
-}
-
-/* ------------------------------------------------------------------ */
-/* Email OTP (Signup & Forgot Password via Brevo)                      */
-/* ------------------------------------------------------------------ */
-
-const OTP_TTL_MS = 10 * 60 * 1000;
-const OTP_MAX_ATTEMPTS = 5;
-
-function otpDigest(purpose: OtpPurpose, email: string, otp: string): string {
-  return hmacSha256Hex(getHmacSecret(), `${purpose}:${email}:${otp.trim()}`);
-}
-
-async function storeAndSendOtp(purpose: OtpPurpose, email: string, name: string, payloadJson: string | null) {
-  const otp = String(crypto.randomInt(100000, 1000000));
-  const now = nowIso();
-  const expiresAt = new Date(Date.now() + OTP_TTL_MS).toISOString();
-  await sendOtpEmail(email, name, otp, purpose);
-  const db = await getDb();
-  await db.batch([
-    { sql: 'DELETE FROM email_otps WHERE expires_at < ?', params: [now] },
-    { sql: 'DELETE FROM email_otps WHERE email = ? AND purpose = ?', params: [email, purpose] },
-    {
-      sql: 'INSERT INTO email_otps (id,email,purpose,otp_hash,payload_json,attempts,expires_at,created_at) VALUES (?,?,?,?,?,?,?,?)',
-      params: [randomId('OTP', 6), email, purpose, otpDigest(purpose, email, otp), payloadJson, 0, expiresAt, now],
-    },
-  ], true);
-}
-
-async function verifyAndConsumeOtp(purpose: OtpPurpose, email: string, otpRaw: string) {
-  const otp = (otpRaw ?? '').trim();
-  if (!/^\d{6}$/.test(otp)) throw new AppError('Please enter the 6-digit verification code.', 400);
-  const db = await getDb();
-  const now = nowIso();
-  await db.run('DELETE FROM email_otps WHERE expires_at < ?', [now]);
-  const row = await db.get<{ id: string; otp_hash: string; payload_json: string | null; attempts: number; expires_at: string }>(
-    'SELECT id, otp_hash, payload_json, attempts, expires_at FROM email_otps WHERE email = ? AND purpose = ? ORDER BY created_at DESC LIMIT 1',
-    [email, purpose],
-  );
-  if (!row || row.expires_at < now) {
-    throw new AppError('Verification code expired or not found. Please request a new code.', 400);
-  }
-  if (!safeEqualHex(row.otp_hash, otpDigest(purpose, email, otp))) {
-    const next = row.attempts + 1;
-    if (next >= OTP_MAX_ATTEMPTS) {
-      await db.run('DELETE FROM email_otps WHERE id = ?', [row.id]);
-      throw new AppError('Too many wrong attempts. Please request a new verification code.', 429);
-    }
-    await db.run('UPDATE email_otps SET attempts = ? WHERE id = ?', [next, row.id]);
-    throw new AppError('Invalid verification code.', 401);
-  }
-  await db.run('DELETE FROM email_otps WHERE id = ?', [row.id]);
-  return row.payload_json;
-}
-
-export async function requestSignupOtp(input: {
-  username: string; name: string; role?: string; email: string; password: string; keyAlgorithm?: KeyAlgorithm;
-}) {
-  const { username, name } = validateUsernameAndName(input.username, input.name);
-  const email = normalizeEmail(input.email, true)!;
-  if ((input.password ?? '').length < 6) throw new AppError('Password must be at least 6 characters.');
-  const alg = input.keyAlgorithm ?? 'ECC-P256';
-  if (alg !== 'ECC-P256' && alg !== 'RSA-2048') throw new AppError('Algorithm must be ECC-P256 or RSA-2048');
-  if (await findUserByUsername(username)) throw new AppError(`The username "${username}" is already taken.`, 409);
-  if (await findUserByEmail(email)) throw new AppError(`An account with "${email}" already exists.`, 409);
-
-  const payload = JSON.stringify({
-    username,
-    name,
-    role: (input.role ?? '').trim() || 'Member',
-    email,
-    passwordHash: hashPassword(input.password),
-    keyAlgorithm: alg,
-  });
-  await storeAndSendOtp('signup', email, name, payload);
-  return { ok: true, email };
-}
-
-export async function verifySignupOtp(emailRaw: string, otpRaw: string) {
-  const email = normalizeEmail(emailRaw, true)!;
-  const payloadJson = await verifyAndConsumeOtp('signup', email, otpRaw);
-  if (!payloadJson) throw new AppError('Signup request data missing. Please start again.', 400);
-  const p = JSON.parse(payloadJson) as {
-    username: string; name: string; role: string; email: string; passwordHash: string; keyAlgorithm: KeyAlgorithm;
-  };
-  return insertUserAccount({ ...p, createdBy: null });
-}
-
-export async function requestPasswordResetOtp(emailRaw: string) {
-  const email = normalizeEmail(emailRaw, true)!;
-  const user = await findUserByEmail(email);
-  if (user) {
-    await storeAndSendOtp('reset', email, user.name, null);
-  }
-  return { ok: true, message: 'If an account with that email exists, a 6-digit verification code has been sent.' };
-}
-
-export async function resetPasswordWithOtp(emailRaw: string, otpRaw: string, newPassword: string) {
-  const email = normalizeEmail(emailRaw, true)!;
-  if ((newPassword ?? '').length < 6) throw new AppError('New password must be at least 6 characters.');
-  await verifyAndConsumeOtp('reset', email, otpRaw);
-  const user = await findUserByEmail(email);
-  if (!user) throw new AppError('Account not found.', 404);
-  const db = await getDb();
-  await db.batch([
-    { sql: 'UPDATE users SET password_hash = ? WHERE id = ?', params: [hashPassword(newPassword), user.id] },
-    { sql: 'DELETE FROM sessions WHERE user_id = ?', params: [user.id] },
-  ], true);
-  await logEvent(null, 'account', `${user.name} reset their password via email verification`);
-  return { ok: true };
 }
 
 /* ------------------------------------------------------------------ */

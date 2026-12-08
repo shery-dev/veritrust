@@ -7,7 +7,7 @@ import {
 import { api, btn, fmtAmount, fmtDate, Spinner, StatusBadge } from '@/components/ui';
 import EventKind from '@/components/EventKind';
 import { useMe } from '@/components/useMe';
-import type { dashboardState } from '@/lib/documents';
+import type { dashboardState } from '@/explain to sir/documents';
 
 type State = Awaited<ReturnType<typeof dashboardState>>;
 

@@ -1,4 +1,4 @@
-import type { IssueInput } from './documents';
+import type { IssueInput } from '../explain to sir/documents';
 import { uploadedParagraphs } from './docx';
 import { AppError } from './errors';
 

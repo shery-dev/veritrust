@@ -1,5 +1,5 @@
 import { cookies } from 'next/headers';
-import { deleteAccount } from '@/lib/documents';
+import { deleteAccount } from '@/lib/accounts';
 import { SESSION_COOKIE } from '@/lib/auth';
 import { body, handle, requireUser } from '@/lib/http';
 export const dynamic = 'force-dynamic';

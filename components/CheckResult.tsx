@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { ArrowRight, Clock, Download, FileQuestion, Minus, Pencil, Plus, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { btn, CheckRow, fmtDate, Pill, Technical } from './ui';
-import type { verifyUploadedFile } from '@/lib/fileverify';
+import type { verifyUploadedFile } from '@/explain to sir/fileverify';
 
 export type CheckResultData = Awaited<ReturnType<typeof verifyUploadedFile>>;
 

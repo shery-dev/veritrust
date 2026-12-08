@@ -1,7 +1,7 @@
-import { requestPasswordResetOtp, requestSignupOtp } from '@/lib/documents';
+import { requestPasswordResetOtp, requestSignupOtp } from '@/lib/accounts';
 import { AppError } from '@/lib/errors';
 import { body, handle } from '@/lib/http';
-import type { KeyAlgorithm } from '@/lib/crypto';
+import type { KeyAlgorithm } from '@/explain to sir/crypto';
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 

@@ -1,4 +1,4 @@
-import { resetPasswordWithOtp } from '@/lib/documents';
+import { resetPasswordWithOtp } from '@/lib/accounts';
 import { body, handle } from '@/lib/http';
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';

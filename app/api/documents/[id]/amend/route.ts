@@ -1,4 +1,4 @@
-import { issueDocument, prepareUpdate, type IssueInput } from '@/lib/documents';
+import { issueDocument, prepareUpdate, type IssueInput } from '@/explain to sir/documents';
 import { wordParagraphsFromInput } from '@/lib/wordinput';
 import { body, handle, requireUser, type Ctx } from '@/lib/http';
 export const dynamic = 'force-dynamic';

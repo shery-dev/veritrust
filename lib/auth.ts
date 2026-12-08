@@ -6,7 +6,7 @@
 import crypto from 'node:crypto';
 import { cookies } from 'next/headers';
 import { getDb, nowIso } from './db';
-import { sha256Hex } from './crypto';
+import { sha256Hex } from '../explain to sir/crypto';
 
 export const SESSION_COOKIE = 'vs_session';
 const SESSION_DAYS = 7;

@@ -1,4 +1,4 @@
-import { verifySnapshot } from '@/lib/documents';
+import { verifySnapshot } from '@/explain to sir/documents';
 import { handle, type Ctx } from '@/lib/http';
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';

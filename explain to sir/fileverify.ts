@@ -8,14 +8,14 @@
  *  5. If anything differs, run a longest-common-subsequence diff over the fingerprints to say exactly
  *     which paragraphs were changed, added or removed (with the original text when the viewer may see it).
  */
-import { readDocx } from './docx';
+import { readDocx } from '../lib/docx';
 import {
   fileSealCanonical, getKey, getSnapshots, logEvent, paragraphFingerprint, plainBodyOf, verifySnapshotRow,
   wordParagraphsOf, type DocRow,
 } from './documents';
 import { verifyPayload } from './crypto';
-import { AppError } from './errors';
-import type { SessionUser } from './auth';
+import { AppError } from '../lib/errors';
+import type { SessionUser } from '../lib/auth';
 
 export type FileStatus = 'GENUINE' | 'TAMPERED' | 'OUTDATED' | 'UNPROTECTED' | 'UNKNOWN';
 

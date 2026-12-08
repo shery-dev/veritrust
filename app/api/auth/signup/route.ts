@@ -1,8 +1,9 @@
-import { createAccount, publicUser } from '@/lib/documents';
+import { publicUser } from '@/explain to sir/documents';
+import { createAccount } from '@/lib/accounts';
 import { currentUser } from '@/lib/auth';
 import { AppError } from '@/lib/errors';
 import { body, handle } from '@/lib/http';
-import type { KeyAlgorithm } from '@/lib/crypto';
+import type { KeyAlgorithm } from '@/explain to sir/crypto';
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 

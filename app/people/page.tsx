@@ -5,7 +5,7 @@ import { CheckCircle2, KeyRound, LogIn, RotateCcw, UserPlus, Users } from 'lucid
 import { api, Avatar, btn, CopyButton, fmtDate, Pill, Spinner, Technical } from '@/components/ui';
 import AccountForm from '@/components/AccountForm';
 import { announceAuthChange, useMe } from '@/components/useMe';
-import type { dashboardState } from '@/lib/documents';
+import type { dashboardState } from '@/explain to sir/documents';
 
 type State = Awaited<ReturnType<typeof dashboardState>>;
 

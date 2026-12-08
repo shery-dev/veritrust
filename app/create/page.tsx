@@ -7,7 +7,7 @@ import {
 import { api, Avatar, btn, CopyButton, HashBox, input, shortHash, Spinner, Technical } from '@/components/ui';
 import FileDrop, { type PickedFile } from '@/components/FileDrop';
 import { useMe } from '@/components/useMe';
-import type { dashboardState, issueDocument } from '@/lib/documents';
+import type { dashboardState, issueDocument } from '@/explain to sir/documents';
 
 type State = Awaited<ReturnType<typeof dashboardState>>;
 type Result = Awaited<ReturnType<typeof issueDocument>>;

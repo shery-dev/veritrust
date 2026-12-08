@@ -1,4 +1,5 @@
-import { publicUser, verifySignupOtp } from '@/lib/documents';
+import { publicUser } from '@/explain to sir/documents';
+import { verifySignupOtp } from '@/lib/accounts';
 import { startSession } from '@/lib/auth';
 import { body, handle } from '@/lib/http';
 export const dynamic = 'force-dynamic';

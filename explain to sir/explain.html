@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VeriTrust: how the core code works</title>
+<style>
+  :root{
+    --ink:#0b1f1a; --muted:#52645e; --line:#dfe7e3; --bg:#f6f8f7; --card:#fff;
+    --em:#059669; --em-soft:#e7f6f0; --sky:#0369a1; --sky-soft:#e6f2fa;
+    --vio:#6d28d9; --vio-soft:#f1ebfc; --amb:#b45309; --amb-soft:#fdf3e4;
+    --red:#b91c1c; --red-soft:#fdecec; --code:#0f1c18;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;font:16px/1.6 "Segoe UI",system-ui,-apple-system,sans-serif;color:var(--ink);background:var(--bg)}
+  .wrap{display:grid;grid-template-columns:250px 1fr;max-width:1280px;margin:0 auto}
+  nav{position:sticky;top:0;height:100vh;overflow:auto;padding:28px 18px;border-right:1px solid var(--line);background:#fff}
+  nav .brand{font-weight:700;font-size:18px;margin-bottom:4px}
+  nav .sub{font-size:13px;color:var(--muted);margin-bottom:20px}
+  nav a{display:block;padding:6px 10px;border-radius:8px;color:var(--ink);text-decoration:none;font-size:14px}
+  nav a:hover{background:var(--em-soft)}
+  nav .grp{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:16px 10px 4px}
+  main{padding:40px 56px 120px;min-width:0}
+  h1{font-size:36px;line-height:1.2;margin:0 0 10px}
+  h2{font-size:26px;margin:64px 0 6px;padding-top:12px}
+  h3{font-size:19px;margin:30px 0 8px}
+  p{margin:10px 0}
+  .lead{font-size:18px;color:var(--muted);max-width:760px}
+  .tag{display:inline-block;font-size:12px;font-weight:600;padding:2px 9px;border-radius:99px;background:var(--em-soft);color:var(--em);margin-right:6px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 22px;margin:14px 0}
+  .grid{display:grid;gap:14px}
+  .g2{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .g4{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .kid{background:var(--amb-soft);border-left:4px solid var(--amb);border-radius:10px;padding:12px 16px;margin:12px 0}
+  .kid b:first-child{color:var(--amb)}
+  .say{background:var(--em-soft);border-left:4px solid var(--em);border-radius:10px;padding:12px 16px;margin:12px 0}
+  .say b:first-child{color:var(--em)}
+  .warn{background:var(--red-soft);border-left:4px solid var(--red);border-radius:10px;padding:12px 16px;margin:12px 0}
+  pre{background:var(--code);color:#d7e5df;border-radius:12px;padding:16px 18px;overflow:auto;font:13.5px/1.55 Consolas,"Cascadia Mono",monospace;margin:12px 0}
+  pre .c{color:#7fa596}
+  pre .k{color:#7dd3b0}
+  pre .s{color:#f5c98b}
+  code{font-family:Consolas,monospace;font-size:.92em;background:#eef3f1;padding:1px 6px;border-radius:5px}
+  .file{display:flex;align-items:center;gap:10px;font-family:Consolas,monospace;font-size:14px;color:var(--muted);margin-top:4px}
+  table{border-collapse:collapse;width:100%;background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden;margin:12px 0;font-size:15px}
+  th,td{text-align:left;padding:10px 14px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{background:#f1f5f3;font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+  tr:last-child td{border-bottom:0}
+  /* flow diagram */
+  .flow{display:flex;flex-wrap:wrap;align-items:stretch;gap:0;margin:16px 0}
+  .step{flex:1 1 130px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 12px 14px;position:relative;margin-right:26px;min-width:120px}
+  .step:last-child{margin-right:0}
+  .step:not(:last-child)::after{content:"➜";position:absolute;right:-21px;top:50%;transform:translateY(-50%);color:var(--em);font-size:16px}
+  .step .n{font-size:11px;font-weight:700;color:var(--em);letter-spacing:.06em}
+  .step .t{font-weight:700;margin:2px 0}
+  .step .d{font-size:13px;color:var(--muted);line-height:1.4}
+  .step.blue{border-top:4px solid var(--sky)} .step.vio{border-top:4px solid var(--vio)}
+  .step.em{border-top:4px solid var(--em)} .step.amb{border-top:4px solid var(--amb)} .step.red{border-top:4px solid var(--red)}
+  .pill{display:inline-block;font-family:Consolas,monospace;font-size:12.5px;background:var(--sky-soft);color:var(--sky);padding:1px 8px;border-radius:6px}
+  .speaker{font-size:13px;color:var(--muted)}
+  details{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 16px;margin:10px 0}
+  details summary{cursor:pointer;font-weight:600}
+  .big{font-size:30px;font-weight:700;color:var(--em)}
+  @media (max-width:900px){.wrap{grid-template-columns:1fr}nav{position:static;height:auto}.g2,.g3,.g4{grid-template-columns:1fr}main{padding:24px}}
+  @media print{nav{display:none}.wrap{display:block}main{padding:0}h2{break-before:page}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<nav>
+  <div class="brand">VeriTrust</div>
+  <div class="sub">How the core code works</div>
+  <div class="grp">Start here</div>
+  <a href="#big">1. The big idea</a>
+  <a href="#files">2. The 3 files</a>
+  <a href="#flow">3. The full flow</a>
+  <div class="grp">Techniques</div>
+  <a href="#tech">4. Every technique, simply</a>
+  <div class="grp">File by file</div>
+  <a href="#crypto">5. crypto.ts</a>
+  <a href="#documents">6. documents.ts</a>
+  <a href="#fileverify">7. fileverify.ts</a>
+  <div class="grp">For the viva</div>
+  <a href="#attacks">8. Attacks and how we catch them</a>
+  <a href="#qa">9. Likely questions</a>
+  <a href="#cheat">10. One-minute summary</a>
+</nav>
+
+<main>
+<span class="tag">Information Security project</span><span class="tag">Files: explain to sir/</span>
+<h1>VeriTrust: how the core code works</h1>
+<p class="lead">This page covers the three files that do all the security work: what each part does, how the parts connect, and why each technique is there. Every section has a plain-English version (the orange boxes) and a line you can say out loud (the green boxes).</p>
+
+<!-- ============================================================ -->
+<h2 id="big">1. The big idea</h2>
+<p>VeriTrust is a <b>tamper-evident document portal</b>. A sender protects a document (invoice, certificate, agreement or Word file). Later anyone can check it, and the app can tell:</p>
+<div class="grid g4">
+  <div class="card"><div class="big">🔒</div><b>Confidentiality</b><br><span class="speaker">Can only the right person read it?</span><br>AES-256-GCM + RSA-OAEP / ECIES</div>
+  <div class="card"><div class="big">🖐️</div><b>Integrity</b><br><span class="speaker">Has anything changed?</span><br>SHA-256 + HMAC-SHA256</div>
+  <div class="card"><div class="big">✍️</div><b>Authenticity</b><br><span class="speaker">Who really sent it?</span><br>ECDSA P-256 / RSA-PSS signatures</div>
+  <div class="card"><div class="big">🚑</div><b>Recovery</b><br><span class="speaker">Can we get the original back?</span><br>Signed, append-only backups</div>
+</div>
+<div class="kid"><b>Simply:</b> picture a magic post office. It takes a <b>fingerprint</b> of your letter, you put your <b>signature</b> on it that nobody can copy, it keeps a <b>locked photocopy</b> in a safe, and it can put the letter in a <b>box only your friend can open</b>. If anyone changes the letter, the post office notices and gives back the real one.</div>
+<div class="say"><b>Say:</b> "Our system covers four security goals: confidentiality, integrity, authenticity and recovery. Each one is done with a standard algorithm from Node's built-in crypto library. We wrote no cryptography ourselves."</div>
+
+<!-- ============================================================ -->
+<h2 id="files">2. The 3 files and who does what</h2>
+<table>
+  <tr><th>File</th><th>Lines</th><th>Its job</th><th>Plain version</th></tr>
+  <tr><td><code>crypto.ts</code></td><td>156</td><td>All the crypto tools: keys, hashing, HMAC, signatures, AES encryption, key wrapping</td><td>The <b>toolbox</b>. Each tool does one thing.</td></tr>
+  <tr><td><code>documents.ts</code></td><td>819</td><td>Uses the tools: <b>protect</b> a document, <b>check</b> it, <b>open</b> a private one, <b>restore</b> a backup</td><td>The <b>recipe book</b>. It uses the tools in the right order.</td></tr>
+  <tr><td><code>fileverify.ts</code></td><td>155</td><td>Checks an uploaded Word file and finds <b>exactly which paragraph</b> changed</td><td>The <b>spot-the-difference</b> game.</td></tr>
+</table>
+<p class="speaker">The support files in <code>lib/</code> (database, Word formatting, login, email) are helpers. <code>lib/db.ts</code> also holds the <b>backup guards</b> (triggers), covered in section 6.</p>
+<pre><span class="c">// How they connect</span>
+crypto.ts  ──used by──▶  documents.ts  ──used by──▶  fileverify.ts
+                              │
+                              └──▶ website pages and API routes (app/)</pre>
+
+<!-- ============================================================ -->
+<h2 id="flow">3. The full flow</h2>
+
+<h3>A. Protecting a document <span class="pill">issueDocument()</span></h3>
+<div class="flow">
+  <div class="step vio"><div class="n">STEP 1</div><div class="t">Paragraph fingerprints</div><div class="d">Each paragraph gets an HMAC fingerprint; the list is signed</div></div>
+  <div class="step blue"><div class="n">STEP 2</div><div class="t">Lock (if private)</div><div class="d">AES-256-GCM box; box key locked for recipient AND sender</div></div>
+  <div class="step em"><div class="n">STEP 3</div><div class="t">Line up</div><div class="d">canonicalize(): sorted JSON, same text every time</div></div>
+  <div class="step em"><div class="n">STEP 4</div><div class="t">Fingerprint + sign + stamp</div><div class="d">SHA-256, ECDSA/RSA-PSS signature, HMAC</div></div>
+  <div class="step amb"><div class="n">STEP 5</div><div class="t">Save + backup</div><div class="d">Row + snapshot v1 written together</div></div>
+</div>
+
+<h3>B. Checking a document <span class="pill">verifyDocument()</span></h3>
+<div class="flow">
+  <div class="step em"><div class="n">STEP 1</div><div class="t">Rebuild</div><div class="d">canonicalize() the record as it is <i>now</i></div></div>
+  <div class="step em"><div class="n">STEP 2</div><div class="t">Re-hash</div><div class="d">Does SHA-256 still match?</div></div>
+  <div class="step em"><div class="n">STEP 3</div><div class="t">Verify signature</div><div class="d">With the sender's <b>registered</b> public key</div></div>
+  <div class="step em"><div class="n">STEP 4</div><div class="t">Check stamp</div><div class="d">Does HMAC still match?</div></div>
+  <div class="step red"><div class="n">RESULT</div><div class="t">VERIFIED / TAMPERED</div><div class="d">Plus which field changed, by comparing with the backup</div></div>
+</div>
+
+<h3>C. Opening a private document <span class="pill">decryptDocument()</span></h3>
+<div class="flow">
+  <div class="step blue"><div class="n">STEP 1</div><div class="t">Find my envelope</div><div class="d">Recipient copy or sender copy of the AES key</div></div>
+  <div class="step blue"><div class="n">STEP 2</div><div class="t">Unlock key</div><div class="d">With MY private key (RSA-OAEP or ECIES)</div></div>
+  <div class="step blue"><div class="n">STEP 3</div><div class="t">Open box</div><div class="d">AES-GCM decrypt; tag must be intact</div></div>
+  <div class="step red"><div class="n">RESULT</div><div class="t">Opened / Refused</div><div class="d">Wrong key → "not your document"; poked box → "modified"</div></div>
+</div>
+
+<h3>D. Checking a Word file <span class="pill">verifyUploadedFile()</span></h3>
+<div class="flow">
+  <div class="step vio"><div class="n">STEP 1</div><div class="t">Read file</div><div class="d">Find document ID + version in hidden properties</div></div>
+  <div class="step vio"><div class="n">STEP 2</div><div class="t">Load backup</div><div class="d">The signed snapshot of that version</div></div>
+  <div class="step vio"><div class="n">STEP 3</div><div class="t">Re-fingerprint</div><div class="d">Every paragraph of the uploaded file</div></div>
+  <div class="step vio"><div class="n">STEP 4</div><div class="t">Verify + diff</div><div class="d">Signature check, then LCS to find changes</div></div>
+  <div class="step red"><div class="n">RESULT</div><div class="t">GENUINE / TAMPERED / OUTDATED</div><div class="d">With "changed / added / removed" list</div></div>
+</div>
+
+<h3>E. Restoring <span class="pill">restoreSnapshot()</span></h3>
+<div class="flow">
+  <div class="step amb"><div class="n">STEP 1</div><div class="t">Only the sender</div><div class="d">assertIssuer(), read from signed v1</div></div>
+  <div class="step amb"><div class="n">STEP 2</div><div class="t">Get backup</div><div class="d">getSnapshotVersion()</div></div>
+  <div class="step amb"><div class="n">STEP 3</div><div class="t">Check the backup</div><div class="d">verifySnapshotRow(): never trust it blindly</div></div>
+  <div class="step em"><div class="n">STEP 4</div><div class="t">Write back</div><div class="d">Record turns green again</div></div>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="tech">4. Every technique, simply</h2>
+<table>
+  <tr><th>Technique</th><th>What it is</th><th>Plain version</th><th>Where</th></tr>
+  <tr><td><b>ECC P-256 / RSA-2048 keypair</b></td><td>Asymmetric key pair: private key + public key</td><td>A secret pen and a matching magnifying glass anyone can borrow</td><td><code>generateKeyPair</code></td></tr>
+  <tr><td><b>Key fingerprint</b></td><td>SHA-256 of the public key, shown as <code>AB:CD:…</code></td><td>A name tag on the magnifying glass so nobody can swap in a fake</td><td><code>fingerprint</code></td></tr>
+  <tr><td><b>Canonical JSON</b></td><td>JSON with keys sorted A–Z recursively, no spaces</td><td>Lining up toys the same way every time</td><td><code>canonicalize</code></td></tr>
+  <tr><td><b>SHA-256</b></td><td>Cryptographic hash, 256-bit output</td><td>A fingerprint: change one letter and it is completely different</td><td><code>sha256Hex</code></td></tr>
+  <tr><td><b>HMAC-SHA256</b></td><td>Hash mixed with a secret key only the server has</td><td>The post office's secret stamp</td><td><code>hmacSha256Hex</code></td></tr>
+  <tr><td><b>Digital signature</b><br>ECDSA / RSA-PSS</td><td>Sign the hash with the private key; verify with the public key</td><td>Writing with your secret pen; anyone can check it but no one can copy it</td><td><code>signPayload</code>, <code>verifyPayload</code></td></tr>
+  <tr><td><b>AES-256-GCM</b></td><td>Fast symmetric encryption with a built-in tamper tag</td><td>A strong box with a seal that breaks if poked</td><td><code>aesGcmEncrypt</code></td></tr>
+  <tr><td><b>AAD</b></td><td>"Additional authenticated data": the title, sender and so on, protected by the tag but not hidden</td><td>The label on the box is also sealed</td><td><code>aadOf</code></td></tr>
+  <tr><td><b>RSA-OAEP</b></td><td>Public-key encryption of the small AES key</td><td>An envelope only the friend's key opens</td><td><code>wrapKey</code></td></tr>
+  <tr><td><b>ECIES</b><br>(ECDH + HKDF + AES)</td><td>The ECC way to lock the AES key: make a shared secret, stretch it with HKDF, then AES-lock</td><td>A secret handshake that creates a key only the two of you know</td><td><code>wrapKey</code>, <code>eciesKek</code></td></tr>
+  <tr><td><b>Hybrid encryption</b></td><td>AES for the data + RSA/ECIES for the AES key</td><td>Big letter in a fast box, small box key in a special envelope</td><td><code>issueDocument</code></td></tr>
+  <tr><td><b>Constant-time compare</b></td><td><code>timingSafeEqual</code> takes the same time whatever the input</td><td>The checker never "hesitates", so no hints leak</td><td><code>safeEqualHex</code></td></tr>
+  <tr><td><b>Salt</b></td><td>Random bytes mixed into paragraph fingerprints</td><td>A random sprinkle so outsiders can't pre-compute fingerprints</td><td><code>paragraphFingerprint</code></td></tr>
+  <tr><td><b>Append-only snapshots</b></td><td>Database triggers block UPDATE/DELETE on backups</td><td>Guards at the filing cabinet: "add only"</td><td><code>lib/db.ts</code></td></tr>
+  <tr><td><b>LCS diff</b></td><td>Longest Common Subsequence over paragraph fingerprints</td><td>Spot the difference between two lists</td><td><code>diff</code> in fileverify</td></tr>
+  <tr><td><b>Key pinning</b></td><td>Trust a key by its registered fingerprint (no certificates)</td><td>We only accept the magnifying glass with the right name tag</td><td><code>checkSignature</code></td></tr>
+</table>
+
+<div class="card">
+<h3 style="margin-top:0">Why do we need BOTH a hash and a signature and an HMAC?</h3>
+<div class="grid g3">
+  <div><b>Hash alone</b> ❌<br>A hacker changes the amount and simply recalculates the hash. Nothing stops them.</div>
+  <div><b>+ Signature</b> ✅<br>Now the new hash needs a new signature, and only the sender's private key can make one. The hacker can't.</div>
+  <div><b>+ HMAC</b> ✅<br>An extra lock with a server secret. It catches someone who edits the database directly, even if a signature trick were found.</div>
+</div>
+</div>
+<div class="card">
+<h3 style="margin-top:0">Why hybrid encryption (two locks)?</h3>
+<p>Public-key encryption (RSA) is <b>slow</b> and can only lock <b>a few hundred bytes</b>. AES is <b>very fast</b> and can lock anything. So AES locks the document with a fresh random key, and RSA/ECIES only locks that <b>32-byte</b> key. The key is locked twice, once for the recipient and once for the sender, so both can open it.</p>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="crypto">5. <code>crypto.ts</code>: the toolbox</h2>
+<p class="file">explain to sir/crypto.ts · 156 lines · only uses Node's built-in <code>crypto</code></p>
+
+<h3>5.1 Making keys</h3>
+<pre><span class="k">export function</span> generateKeyPair(algorithm) {
+  <span class="k">const</span> enc = { publicKeyEncoding: { type: <span class="s">'spki'</span>, format: <span class="s">'pem'</span> }, privateKeyEncoding: { type: <span class="s">'pkcs8'</span>, format: <span class="s">'pem'</span> } };
+  <span class="k">const</span> { publicKey, privateKey } = algorithm === <span class="s">'ECC-P256'</span>
+    ? crypto.generateKeyPairSync(<span class="s">'ec'</span>,  { namedCurve: <span class="s">'prime256v1'</span>, ...enc })        <span class="c">// NIST P-256</span>
+    : crypto.generateKeyPairSync(<span class="s">'rsa'</span>, { modulusLength: 2048, publicExponent: 0x10001, ...enc });
+  <span class="k">return</span> { publicPem: publicKey, privatePem: privateKey };
+}
+
+<span class="k">export function</span> fingerprint(publicPem) {          <span class="c">// "name tag" of a public key</span>
+  <span class="k">const</span> der = crypto.createPublicKey(publicPem).export({ type: <span class="s">'spki'</span>, format: <span class="s">'der'</span> });
+  <span class="k">return</span> sha256Hex(der).toUpperCase().match(<span class="s">/.{2}/g</span>).join(<span class="s">':'</span>);
+}</pre>
+<div class="kid"><b>Simply:</b> make a secret pen and a magnifying glass. Users choose ECC (small and fast) or RSA (classic). Each magnifying glass gets a name tag made from its own fingerprint.</div>
+
+<h3>5.2 Line up, fingerprint, stamp</h3>
+<pre><span class="k">export function</span> canonicalize(value) {
+  <span class="k">if</span> (value === <span class="k">null</span> || <span class="k">typeof</span> value !== <span class="s">'object'</span>) <span class="k">return</span> JSON.stringify(value ?? <span class="k">null</span>);
+  <span class="k">if</span> (Array.isArray(value)) <span class="k">return</span> <span class="s">'['</span> + value.map(canonicalize).join(<span class="s">','</span>) + <span class="s">']'</span>;
+  <span class="k">const</span> keys = Object.keys(obj).filter((k) => obj[k] !== <span class="k">undefined</span>).sort();   <span class="c">// A → Z</span>
+  <span class="k">return</span> <span class="s">'{'</span> + keys.map((k) => JSON.stringify(k) + <span class="s">':'</span> + canonicalize(obj[k])).join(<span class="s">','</span>) + <span class="s">'}'</span>;
+}
+
+<span class="k">export const</span> sha256Hex     = (data)         => crypto.createHash(<span class="s">'sha256'</span>).update(data).digest(<span class="s">'hex'</span>);
+<span class="k">export const</span> hmacSha256Hex = (secret, data) => crypto.createHmac(<span class="s">'sha256'</span>, secret).update(data).digest(<span class="s">'hex'</span>);
+
+<span class="k">export function</span> safeEqualHex(a, b) {                <span class="c">// constant-time compare</span>
+  ...
+  <span class="k">return</span> ba.length === bb.length && ba.length > 0 && crypto.timingSafeEqual(ba, bb);
+}</pre>
+<div class="kid"><b>Simply:</b> <code>canonicalize</code> calls itself (recursion) so nested objects get sorted too. Without it, <code>{a,b}</code> and <code>{b,a}</code> would give different fingerprints for the same document.</div>
+<div class="say"><b>Say:</b> "Before hashing, we canonicalize the document, so the same data always produces exactly the same bytes and anyone can recompute the same hash."</div>
+
+<h3>5.3 Sign and verify</h3>
+<pre><span class="k">const</span> signOptions = (key, alg) => alg === <span class="s">'RSA-2048'</span>
+  ? { key, padding: crypto.constants.RSA_PKCS1_PSS_PADDING, saltLength: 32 }   <span class="c">// RSA-PSS</span>
+  : { key, dsaEncoding: <span class="s">'der'</span> };                                                <span class="c">// ECDSA</span>
+
+<span class="k">export function</span> signPayload(privatePem, alg, payload) {
+  <span class="k">return</span> crypto.sign(<span class="s">'sha256'</span>, Buffer.from(payload), signOptions(privatePem, alg)).toString(<span class="s">'base64'</span>);
+}
+<span class="k">export function</span> verifyPayload(publicPem, alg, payload, signatureB64) {
+  <span class="k">try</span> { <span class="k">return</span> crypto.verify(<span class="s">'sha256'</span>, Buffer.from(payload), signOptions(publicPem, alg), b64(signatureB64)); }
+  <span class="k">catch</span> { <span class="k">return false</span>; }
+}</pre>
+<div class="kid"><b>Simply:</b> <code>crypto.sign('sha256', …)</code> first makes the SHA-256 fingerprint, then signs it with the secret pen. <code>verify</code> returns <b>true</b> only if the matching magnifying glass agrees. If anything goes wrong it safely says <b>false</b>.</div>
+
+<h3>5.4 Hybrid encryption</h3>
+<pre><span class="c">// The AES box: fresh random 32-byte key, 12-byte IV, tag seals data + AAD label</span>
+<span class="k">export function</span> aesGcmEncrypt(plaintext, aad) {
+  <span class="k">const</span> key = crypto.randomBytes(32);
+  <span class="k">const</span> { iv, ct, tag } = aesGcmEncryptWithKey(key, plaintext, aad);
+  <span class="k">return</span> { key, iv, tag, ciphertext: ct };
+}
+
+<span class="c">// The envelope: lock the AES key for one person</span>
+<span class="k">export function</span> wrapKey(aesKey, target) {
+  <span class="k">if</span> (target.algorithm === <span class="s">'RSA-2048'</span>) {
+    <span class="k">const</span> wrapped = crypto.publicEncrypt({ key: target.publicPem, ...OAEP }, aesKey);   <span class="c">// RSA-OAEP</span>
+    <span class="k">return</span> { keyWrap: <span class="s">'RSA-OAEP-SHA256'</span>, wrappedKey: wrapped, ... };
+  }
+  <span class="c">// ECIES for ECC keys: throw-away key pair + Diffie-Hellman → shared secret → HKDF → AES-lock the key</span>
+  <span class="k">const</span> eph = crypto.generateKeyPairSync(<span class="s">'ec'</span>, { namedCurve: <span class="s">'prime256v1'</span> });
+  <span class="k">const</span> kek = eciesKek(crypto.diffieHellman({ privateKey: eph.privateKey, publicKey: recipientPublicKey }));
+  <span class="k">const</span> box = aesGcmEncryptWithKey(kek, aesKey);
+  <span class="k">return</span> { keyWrap: <span class="s">'ECIES-P256-HKDF-SHA256-AES256GCM'</span>, wrappedKey: iv|ct|tag, ephemeralPublicKey: eph.publicKey, ... };
+}
+
+<span class="k">export function</span> unwrapKey(w, privatePem, algorithm) { ... }      <span class="c">// the reverse; throws DecryptionError('unwrap') if my key doesn't fit</span>
+<span class="k">export function</span> aesGcmDecrypt(key, iv, tag, ciphertext, aad) { ... } <span class="c">// throws DecryptionError('gcm') if the box was poked</span></pre>
+<div class="kid"><b>Simply:</b> the document goes in a fast AES box. The box key goes in an envelope. With RSA the envelope is RSA-OAEP. With ECC we do a secret handshake (Diffie-Hellman): a throw-away key and the friend's public key create a shared secret that only the friend can recreate. HKDF turns it into a proper key that locks the box key.</div>
+<div class="say"><b>Say:</b> "GCM is authenticated encryption. If even one bit of the ciphertext, or of the public metadata we pass as AAD, is changed, decryption refuses. So encryption gives us integrity too."</div>
+
+<!-- ============================================================ -->
+<h2 id="documents">6. <code>documents.ts</code>: the recipe book</h2>
+<p class="file">explain to sir/documents.ts · 819 lines · about 100 are just the list of database columns</p>
+
+<h3>6.1 What gets signed <span class="pill">canonicalFromRow()</span></h3>
+<pre><span class="k">export function</span> canonicalFromRow(row) {
+  <span class="k">const</span> base = { ...metadataOf(row), wordSeal: row.file_digest };    <span class="c">// id, version, title, sender, recipient, date, mode</span>
+  <span class="k">if</span> (row.mode === <span class="s">'confidential'</span>)
+    <span class="k">return</span> canonicalize({ ...base, encryption: { iv, tag, ciphertext, recipientCopy, senderCopy } });
+  <span class="k">return</span> canonicalize({ ...base, body: { currency, amount, content, attachment } });
+}</pre>
+<div class="kid"><b>Simply:</b> this is the exact text that gets fingerprinted, signed and stamped. For a private document we sign the <b>locked box</b>, not the plain text, so anyone can check it without being able to read it.</div>
+
+<h3>6.2 Protect <span class="pill">issueDocument()</span></h3>
+<pre><span class="c">// ---- 1. Word-file seal: a keyed fingerprint for every paragraph, list signed by the sender ----</span>
+<span class="k">const</span> salt  = crypto.randomBytes(16).toString(<span class="s">'base64'</span>);
+<span class="k">const</span> units = paragraphs.map((t, i) => [label[i], paragraphFingerprint(salt, t)]);
+row.file_sig = signPayload(signerKey.private_pem, signerKey.algorithm, sealCanonical);
+
+<span class="c">// ---- 2. Public: store as is.  Private: AES box + envelope for recipient AND sender ----</span>
+<span class="k">const</span> enc         = aesGcmEncrypt(Buffer.from(plaintext), aadOf(row));
+<span class="k">const</span> toRecipient = wrapKey(enc.key, recipientKey);
+<span class="k">const</span> toSender    = wrapKey(enc.key, signerKey);
+
+<span class="c">// ---- 3. Line up → fingerprint → sign → stamp ----</span>
+<span class="k">const</span> canonical = canonicalFromRow(row);
+row.sha256    = sha256Hex(canonical);
+row.signature = signPayload(signerKey.private_pem, signerKey.algorithm, canonical);
+row.hmac      = hmacSha256Hex(getHmacSecret(), canonical);
+
+<span class="c">// ---- 4. Save the document AND its backup in ONE transaction ----</span>
+<span class="k">await</span> db.batch([ writeRowQuery(row, <span class="k">true</span>), { sql: <span class="s">'INSERT INTO snapshots ...'</span> } ], <span class="k">true</span>);</pre>
+<div class="say"><b>Say:</b> "Protecting a document is four steps: fingerprint each paragraph, encrypt if private, then canonicalize, hash, sign and HMAC, and finally save the record and its signed backup together in one transaction."</div>
+
+<h3>6.3 Check <span class="pill">verifyDocument()</span></h3>
+<pre><span class="k">const</span> canonical = canonicalFromRow(row);                                     <span class="c">// rebuild from what's stored NOW</span>
+<span class="k">const</span> hashMatch = safeEqualHex(row.sha256, sha256Hex(canonical));          <span class="c">// ✔ fingerprint</span>
+<span class="k">const</span> sig       = <span class="k">await</span> checkSignature(canonical, row.signature, ...);       <span class="c">// ✔ signature + registered key</span>
+<span class="k">const</span> hmacMatch = safeEqualHex(row.hmac, hmacSha256Hex(getHmacSecret(), canonical));  <span class="c">// ✔ stamp</span>
+<span class="k">const</span> wordOk    = <span class="k">await</span> wordSealValid(row);                                <span class="c">// ✔ paragraph list</span>
+
+<span class="k">const</span> ok = hashMatch && sig.valid && sig.fingerprintMatch && sig.algorithmMatch && hmacMatch && wordOk;
+<span class="c">// then compare every column with the last good backup → tamperedFields ("amount: 1500 → 99999")</span>
+<span class="k">return</span> { status: ok ? <span class="s">'VERIFIED'</span> : <span class="s">'TAMPERED'</span>, reasons, tamperedFields, ... };</pre>
+<div class="kid"><b>Simply:</b> a teacher marking a test where <b>every</b> box must be ticked. One cross means TAMPERED. Then it compares the record with the backup to say exactly <b>which field</b> changed.</div>
+<p><b><code>checkSignature</code></b> also checks that the key's <b>fingerprint matches the registered one</b>. This stops "key substitution": a hacker can't sign with their own key and pretend it's the sender's.</p>
+
+<h3>6.4 Open a private document <span class="pill">decryptDocument()</span></h3>
+<pre><span class="k">async function</span> unwrapFor(row, userId) {
+  <span class="k">const</span> { recipient, sender } = wrapsOf(row);       <span class="c">// the two envelopes</span>
+  <span class="k">const</span> mine = <span class="k">await</span> keysOf(userId);
+  <span class="k">for</span> (<span class="k">const</span> wrap <span class="k">of</span> [recipient, sender]) {          <span class="c">// is one addressed to my key?</span>
+    <span class="k">const</span> key = wrap && mine.find((x) => x.id === wrap.keyId);
+    <span class="k">if</span> (wrap && key) <span class="k">return</span> { aesKey: unwrapKey(wrap, key.private_pem, key.algorithm), key, wrap };
+  }
+  <span class="c">// Not addressed to me: try my key anyway, so the CRYPTOGRAPHY itself refuses (not just an if-check)</span>
+  <span class="k">return</span> { aesKey: unwrapKey(recipient, myKey.private_pem, myKey.algorithm), ... };
+}
+<span class="k">function</span> openBox(row, aesKey) { <span class="k">return</span> JSON.parse(aesGcmDecrypt(aesKey, row.enc_iv, row.enc_tag, row.enc_ciphertext, aadOf(row))); }</pre>
+<div class="say"><b>Say:</b> "When Syed tries to open Bob's document, we don't just block him with an if-statement. We actually try his key, and the mathematics refuses."</div>
+
+<h3>6.5 Backups that can't be changed <span class="pill">lib/db.ts</span></h3>
+<pre>CREATE TRIGGER snapshots_append_only_update
+  BEFORE UPDATE ON snapshots BEGIN SELECT RAISE(ABORT, <span class="s">'snapshots are append-only'</span>); END
+CREATE TRIGGER snapshots_append_only_delete
+  BEFORE DELETE ON snapshots BEGIN SELECT RAISE(ABORT, <span class="s">'snapshots are append-only'</span>); END</pre>
+<div class="kid"><b>Simply:</b> two guards at the filing cabinet. Change a backup? "No!" Delete one? "No!" You can only add new ones. Every backup is also signed, so even a forged backup would fail its check.</div>
+
+<h3>6.6 Restore <span class="pill">restoreSnapshot()</span></h3>
+<pre><span class="k">export async function</span> restoreSnapshot(id, version, me) {
+  <span class="k">await</span> assertIssuer(id, me, <span class="s">'Only the sender of this document can restore it.'</span>);
+  <span class="k">const</span> s = <span class="k">await</span> getSnapshotVersion(id, version);
+  <span class="k">const</span> check = <span class="k">await</span> verifySnapshotRow(s);                     <span class="c">// re-check the backup itself</span>
+  <span class="k">if</span> (!check.valid) <span class="k">throw new</span> AppError(<span class="s">`Refusing to restore version ${version}: the backup itself fails verification.`</span>, 409);
+  <span class="k">await</span> writeRow({ ...JSON.parse(s.row_json), updated_at: nowIso() }, <span class="k">false</span>);
+  <span class="k">await</span> logEvent(id, <span class="s">'restore'</span>, ...);
+  <span class="k">return</span> { restoredVersion: version, snapshotCheck: check, verification: <span class="k">await</span> verifyDocument(id) };
+}</pre>
+<p><b><code>assertIssuer</code></b> reads who the sender is from the <b>signed v1 backup</b>, not the live row. So a hacker who changes the sender's name in the live record still can't restore or delete it.</p>
+
+<!-- ============================================================ -->
+<h2 id="fileverify">7. <code>fileverify.ts</code>: spot the difference</h2>
+<p class="file">explain to sir/fileverify.ts · 155 lines</p>
+
+<h3>7.1 The steps of <span class="pill">verifyUploadedFile()</span></h3>
+<ol>
+  <li><b>Find the ID:</b> read <code>VeriTrust.DocId</code> and <code>Version</code> from the Word file's hidden properties. If they were stripped, search the visible protection text for an ID like <code>VS-INV-0142</code>.</li>
+  <li><b>Load the signed backup</b> of that version, never the live row, which might be tampered.</li>
+  <li><b>Re-fingerprint</b> every paragraph of the uploaded file: <code>paragraphFingerprint(salt, text)</code> = HMAC(server secret, salt + text).</li>
+  <li><b>Verify the sender's signature</b> over the new fingerprint list. If even one paragraph differs, it fails.</li>
+  <li><b>Diff</b> the original and uploaded fingerprint lists with LCS to name each change.</li>
+  <li><b>Verdict:</b> GENUINE, OUTDATED (genuine but an older version), TAMPERED, UNPROTECTED (no seal) or UNKNOWN (no such document).</li>
+</ol>
+
+<h3>7.2 The LCS diff</h3>
+<pre><span class="k">function</span> diff(a, b) {        <span class="c">// a = original fingerprints, b = uploaded fingerprints</span>
+  <span class="c">// table L[i][j] = how many paragraphs still match from position i (in a) and j (in b) onwards</span>
+  <span class="k">for</span> (i = n-1 .. 0) <span class="k">for</span> (j = m-1 .. 0)
+    L[i][j] = a[i] === b[j] ? L[i+1][j+1] + 1 : max(L[i+1][j], L[i][j+1]);
+
+  <span class="c">// walk the table: same → 'eq', only in original → 'del', only in upload → 'ins'</span>
+  <span class="k">while</span> (i &lt; n || j &lt; m) {
+    <span class="k">if</span> (a[i] === b[j])               { push(<span class="s">'eq'</span>);  i++; j++; }
+    <span class="k">else if</span> (L[i+1][j] >= L[i][j+1]) { push(<span class="s">'del'</span>); i++; }
+    <span class="k">else</span>                             { push(<span class="s">'ins'</span>); j++; }
+  }
+}
+<span class="c">// a 'del' next to an 'ins' at the same spot = "changed"  (e.g. 1,500 → 9,500)</span></pre>
+<div class="kid"><b>Simply:</b> put the two lists side by side and find the longest run that still matches, like matching socks. Anything only in the original was <b>removed</b>, anything only in the upload was <b>added</b>, and a removed + added pair in the same spot was <b>changed</b>.</div>
+<div class="say"><b>Say:</b> "We compare fingerprints, not the text, so we can detect changes in private documents without storing their plain text. LCS is the same algorithm that <code>git diff</code> is based on."</div>
+<p class="speaker">The code above is simplified pseudo-code. The real version stores the table in one flat array, and very large files (over 6 million cells) fall back to comparing position by position.</p>
+
+<!-- ============================================================ -->
+<h2 id="attacks">8. Attacks and how we catch them</h2>
+<table>
+  <tr><th>The attacker tries…</th><th>Caught by</th><th>Code</th></tr>
+  <tr><td>Changing the amount in the Word file</td><td>That paragraph's fingerprint changes → signature fails → LCS shows old vs new</td><td><code>verifyUploadedFile</code></td></tr>
+  <tr><td>Adding / deleting / reordering paragraphs</td><td>Listed as added / removed / changed</td><td><code>diff</code></td></tr>
+  <tr><td>Removing the hidden protection</td><td>The file reads as UNPROTECTED and can't pass as genuine</td><td><code>verifyUploadedFile</code></td></tr>
+  <tr><td>Handing over an old version</td><td>Reported as OUTDATED with a link to the latest</td><td><code>verifyUploadedFile</code></td></tr>
+  <tr><td>Changing the amount in the database</td><td>Hash, signature and HMAC all fail</td><td><code>verifyDocument</code></td></tr>
+  <tr><td>…and recalculating the hash</td><td>Signature still fails: no private key</td><td><code>verifyPayload</code></td></tr>
+  <tr><td>…and signing with their own key</td><td>Key fingerprint ≠ the sender's registered key</td><td><code>checkSignature</code></td></tr>
+  <tr><td>Scrambling the encrypted data</td><td>Hash fails AND the GCM tag refuses to decrypt</td><td><code>aesGcmDecrypt</code></td></tr>
+  <tr><td>Someone else opening a private document</td><td>Their key doesn't fit the envelope</td><td><code>unwrapKey</code></td></tr>
+  <tr><td>Editing or deleting the backups</td><td>Database triggers abort the change</td><td><code>lib/db.ts</code></td></tr>
+  <tr><td>Planting a fake backup</td><td>Restore re-verifies the backup first and refuses</td><td><code>restoreSnapshot</code></td></tr>
+  <tr><td>Timing attack on comparisons</td><td>Constant-time compare</td><td><code>safeEqualHex</code></td></tr>
+</table>
+
+<!-- ============================================================ -->
+<h2 id="qa">9. Likely questions from sir</h2>
+<details><summary>Why not just use a hash?</summary><p>Anyone who changes the document can also recompute its hash. A <b>signature</b> needs the sender's private key, which the attacker doesn't have.</p></details>
+<details><summary>Why do you need HMAC if you already have a signature?</summary><p>Defence in depth. The HMAC uses a server-only secret, so it also flags records changed directly in the database, outside the app. It's also used for the paragraph fingerprints and for the email OTP codes.</p></details>
+<details><summary>Why AES-GCM and not AES-CBC?</summary><p>GCM is <b>authenticated encryption</b>: it gives a tag that detects any change to the ciphertext or the AAD. CBC only hides data and would need a separate MAC.</p></details>
+<details><summary>Why encrypt the AES key twice?</summary><p>Once with the recipient's public key and once with the sender's, so <b>both</b> can open the document later. The server alone can't open it without one of their private keys.</p></details>
+<details><summary>What is ECIES?</summary><p>The ECC way to encrypt: make a throw-away ECC key pair, do Diffie-Hellman with the recipient's public key to get a shared secret, run it through HKDF-SHA256 to get a 256-bit key, then AES-GCM-encrypt the data (here, the AES key). Only the recipient can recompute the same shared secret.</p></details>
+<details><summary>Why canonical JSON?</summary><p>JSON key order isn't guaranteed. Sorting keys makes the same data give identical bytes, so the hash and signature can be reproduced.</p></details>
+<details><summary>Do you use certificates / a CA?</summary><p>No, that's outside the course. We <b>pin</b> each user's public key by its SHA-256 fingerprint, and a signature must match that exact registered key.</p></details>
+<details><summary>How are passwords stored?</summary><p>With <b>scrypt</b> (in <code>lib/auth.ts</code>) and a random 16-byte salt. It's deliberately slow and memory-hard to resist guessing, and it's compared in constant time.</p></details>
+<details><summary>What if the backup itself is tampered?</summary><p>The triggers block edits, and every backup carries its own hash, signature and HMAC. Restore runs <code>verifySnapshotRow</code> first and refuses a bad backup.</p></details>
+<details><summary>How do you detect which paragraph changed without storing plain text?</summary><p>We store only keyed fingerprints (HMAC with salt) of each paragraph, signed by the sender, and compare the lists with an LCS diff.</p></details>
+<details><summary>What algorithms and key sizes?</summary><p>ECDSA on NIST P-256 or RSA-2048 with PSS (salt 32) for signatures. RSA-OAEP-SHA256 or ECIES-P256 for key wrapping. AES-256-GCM with a 96-bit IV. SHA-256 and HMAC-SHA256. scrypt (N=16384, r=8, p=1) for passwords.</p></details>
+
+<!-- ============================================================ -->
+<h2 id="cheat">10. One-minute summary</h2>
+<div class="card" style="font-size:17px">
+<p><b>Protect:</b> fingerprint each paragraph → encrypt if private (AES-GCM, key locked with RSA-OAEP/ECIES for recipient and sender) → canonicalize → SHA-256 → sign (ECDSA/RSA-PSS) → HMAC → save with a signed, append-only backup.</p>
+<p><b>Check:</b> rebuild → re-hash → verify the signature with the registered key → re-HMAC → all must pass, otherwise TAMPERED, with the exact field.</p>
+<p><b>Word file:</b> re-fingerprint the paragraphs → verify the signature → LCS diff → GENUINE / TAMPERED / OUTDATED, with what changed.</p>
+<p><b>Private:</b> only the owner's private key unlocks the AES key. A wrong key or a changed box is refused by the maths.</p>
+<p style="margin-bottom:0"><b>Restore:</b> only the sender → re-verify the backup → write it back → green again.</p>
+</div>
+<p class="speaker">VeriTrust · Information Security project · files in <code>explain to sir/</code>: crypto.ts, documents.ts, fileverify.ts</p>
+</main>
+</div>
+</body>
+</html>

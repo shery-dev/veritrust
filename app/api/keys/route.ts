@@ -1,6 +1,6 @@
-import { createKey, publicKeyView } from '@/lib/documents';
+import { createKey, publicKeyView } from '@/explain to sir/documents';
 import { body, handle, requireUser } from '@/lib/http';
-import type { KeyAlgorithm } from '@/lib/crypto';
+import type { KeyAlgorithm } from '@/explain to sir/crypto';
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 

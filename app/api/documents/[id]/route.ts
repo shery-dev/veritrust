@@ -1,4 +1,4 @@
-import { deleteDocument, getDocumentDetail } from '@/lib/documents';
+import { deleteDocument, getDocumentDetail } from '@/explain to sir/documents';
 import { currentUser } from '@/lib/auth';
 import { handle, requireUser, type Ctx } from '@/lib/http';
 export const dynamic = 'force-dynamic';

@@ -1,4 +1,4 @@
-import { decryptDocument } from '@/lib/documents';
+import { decryptDocument } from '@/explain to sir/documents';
 import { handle, requireUser, type Ctx } from '@/lib/http';
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';

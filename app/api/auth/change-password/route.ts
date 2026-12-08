@@ -1,4 +1,4 @@
-import { changePassword } from '@/lib/documents';
+import { changePassword } from '@/lib/accounts';
 import { startSession } from '@/lib/auth';
 import { body, handle, requireUser } from '@/lib/http';
 export const dynamic = 'force-dynamic';

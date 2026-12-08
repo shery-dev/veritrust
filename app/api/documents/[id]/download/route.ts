@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { buildWordFile } from '@/lib/documents';
+import { buildWordFile } from '@/explain to sir/documents';
 import { currentUser } from '@/lib/auth';
 import { AppError } from '@/lib/errors';
 import { originOf, type Ctx } from '@/lib/http';

@@ -9,7 +9,7 @@ import {
 import { api, btn, CheckRow, CopyButton, fmtAmount, fmtDate, HashBox, input, Pill, Spinner, StatusBadge, Technical } from '@/components/ui';
 import EventKind from '@/components/EventKind';
 import FileDrop, { type PickedFile } from '@/components/FileDrop';
-import type { decryptDocument, getDocumentDetail, verifySnapshot } from '@/lib/documents';
+import type { decryptDocument, getDocumentDetail, verifySnapshot } from '@/explain to sir/documents';
 
 type Detail = Awaited<ReturnType<typeof getDocumentDetail>>;
 type Verification = Detail['verification'];

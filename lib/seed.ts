@@ -2,7 +2,8 @@
  * First-run seeding: three demo accounts (password: demo1234) with real keypairs
  * and three realistic sealed documents, so the portal is ready to demo immediately.
  */
-import { createAccount, issueDocument, logEvent } from './documents';
+import { issueDocument, logEvent } from '../explain to sir/documents';
+import { createAccount } from './accounts';
 
 export const DEMO_PASSWORD = 'demo1234';
 

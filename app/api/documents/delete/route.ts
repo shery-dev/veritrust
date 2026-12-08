@@ -1,4 +1,4 @@
-import { deleteDocuments } from '@/lib/documents';
+import { deleteDocuments } from '@/explain to sir/documents';
 import { body, handle, requireUser } from '@/lib/http';
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
